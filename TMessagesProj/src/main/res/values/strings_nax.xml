@@ -362,4 +362,16 @@
     <string name="NevidimkaGhostInfo">Offline, reading, typing</string>
     <string name="NevidimkaOn">On</string>
     <string name="NevidimkaOff">Off</string>
+    <string name="NevidimkaPage1Message">An unofficial app\nfor **Telegram** chats.</string>
+    <string name="NevidimkaPage2Message">**Невидимка** is simple\nand opens quickly.</string>
+    <string name="NevidimkaPage3Message">**Невидимка** is free.\nNo ads and no subscriptions.</string>
+    <string name="NevidimkaPage4Message">Saved edits and deleted messages\nare kept **only on this phone**.</string>
+    <string name="NevidimkaPage5Message">You can read messages\nthat were **edited** or **deleted**.</string>
+    <string name="NevidimkaPage6Message">Your chats are available\non all your devices.</string>
+    <string name="NevidimkaAllowReadCall">Please allow Невидимка to receive calls so that it can enter your code for you.</string>
+    <string name="NevidimkaAllowReadCallAndLog">Please allow Невидимка to receive calls and read the call log so that it can enter your code for you.</string>
+    <string name="NevidimkaAllowReadCallLog">Please allow Невидимка to read the call log so that it can enter your code for you.</string>
+    <string name="NevidimkaAllowFillNumber">Please allow Невидимка to receive calls so that it can confirm your phone number.</string>
+    <string name="NevidimkaSentCallCode">We\'re calling your phone **%1$s**.\n\nDon\'t accept the call, Невидимка will process everything automatically.</string>
+    <string name="NevidimkaContactsPermissionAlert">**Невидимка** needs access to your contacts to show which of them you can write to. The contacts will be synced with the Telegram servers.</string>
 </resources>

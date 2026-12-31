@@ -347,4 +347,16 @@
     <string name="NevidimkaGhostInfo">Не в сети, чтение, набор текста</string>
     <string name="NevidimkaOn">Вкл.</string>
     <string name="NevidimkaOff">Выкл.</string>
+    <string name="NevidimkaPage1Message">Неофициальное приложение\nдля чатов **Telegram**.</string>
+    <string name="NevidimkaPage2Message">**Невидимка** простая\nи быстро открывается.</string>
+    <string name="NevidimkaPage3Message">**Невидимка** бесплатная.\nБез рекламы и подписок.</string>
+    <string name="NevidimkaPage4Message">Сохранённые правки и удалённые\nсообщения лежат **только на телефоне**.</string>
+    <string name="NevidimkaPage5Message">Можно прочитать **изменённые**\nи **удалённые** сообщения.</string>
+    <string name="NevidimkaPage6Message">Ваши чаты доступны\nна всех ваших устройствах.</string>
+    <string name="NevidimkaAllowReadCall">Разрешите Невидимке принимать звонки, чтобы она сама ввела код.</string>
+    <string name="NevidimkaAllowReadCallAndLog">Разрешите Невидимке принимать звонки и читать журнал вызовов, чтобы она сама ввела код.</string>
+    <string name="NevidimkaAllowReadCallLog">Разрешите Невидимке читать журнал вызовов, чтобы она сама ввела код.</string>
+    <string name="NevidimkaAllowFillNumber">Разрешите Невидимке принимать звонки, чтобы она сама подтвердила номер телефона.</string>
+    <string name="NevidimkaSentCallCode">Звоним на номер **%1$s**.\n\nНе отвечайте на звонок, Невидимка всё сделает сама.</string>
+    <string name="NevidimkaContactsPermissionAlert">**Невидимке** нужен доступ к контактам, чтобы показать, кому из них можно написать. Контакты синхронизируются с серверами Telegram.</string>
 </resources>

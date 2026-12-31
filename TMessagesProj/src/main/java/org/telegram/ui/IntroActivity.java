@@ -144,12 +144,12 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                 LocaleController.getString(R.string.Page6Title)
         };
         messages = new String[]{
-                LocaleController.getString(R.string.Page1Message),
-                LocaleController.getString(R.string.Page2Message),
-                LocaleController.getString(R.string.Page3Message),
-                LocaleController.getString(R.string.Page5Message),
-                LocaleController.getString(R.string.Page4Message),
-                LocaleController.getString(R.string.Page6Message)
+                LocaleController.getString(R.string.NevidimkaPage1Message),
+                LocaleController.getString(R.string.NevidimkaPage2Message),
+                LocaleController.getString(R.string.NevidimkaPage3Message),
+                LocaleController.getString(R.string.NevidimkaPage5Message),
+                LocaleController.getString(R.string.NevidimkaPage4Message),
+                LocaleController.getString(R.string.NevidimkaPage6Message)
         };
         return true;
     }
@@ -838,7 +838,8 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                 // the native code draws this texture as a 82x74 rectangle
                 Bitmap bm = Bitmap.createBitmap(dp(82), dp(74), Bitmap.Config.ARGB_8888);
                 Drawable ghost = getParentActivity().getResources().getDrawable(R.drawable.nevidimka_notification).mutate();
-                ghost.setBounds(dp(4), 0, dp(78), dp(74));
+                // shifted, because the native code does not draw it in the middle of the circle
+                ghost.setBounds(dp(10), -dp(5), dp(84), dp(69));
                 ghost.draw(new Canvas(bm));
                 return bm;
             }, 21);

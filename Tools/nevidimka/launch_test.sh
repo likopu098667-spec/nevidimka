@@ -82,6 +82,17 @@ adb shell input tap $((width / 2)) $((height * ${START_BUTTON_PERCENT:-85} / 100
 sleep 6
 check 6-login-screen
 
+# the first screen in Russian (the language of one app can be set since Android 13)
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then
+  adb shell am force-stop "$package"
+  adb shell cmd locale set-app-locales "$package" --user 0 --locales ru-RU
+  launch
+  sleep 6
+  check 7-first-start-russian
+  adb shell cmd locale set-app-locales "$package" --user 0 --locales en-US
+  sleep 2
+fi
+
 # --- the screens after the login, with a made-up account and made-up chats
 here="$(dirname "$0")"
 data="/data/data/$package"
@@ -110,7 +121,8 @@ done
 adb pull "$data/shared_prefs/userconfing.xml" account/userconfing.xml > /dev/null
 must 'the made-up account' python3 "$here/fake_account.py" account/cache4.db account/userconfing.xml
 owner="$(adb shell stat -c %u "$data" | tr -d '\r')"
-adb shell "rm -f $data/files/cache4.db*"
+# with a saved connection but no key of the account the app logs out at once
+adb shell "rm -f $data/files/cache4.db* $data/files/tgnet.dat*"
 adb push account/cache4.db "$data/files/cache4.db" > /dev/null
 adb push account/userconfing.xml "$data/shared_prefs/userconfing.xml" > /dev/null
 adb shell "chown $owner:$owner $data/files/cache4.db $data/shared_prefs/userconfing.xml && chmod 660 $data/files/cache4.db $data/shared_prefs/userconfing.xml && restorecon -R $data"
