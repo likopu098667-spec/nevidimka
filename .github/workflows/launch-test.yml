@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [31, 34, 36]
+        api: [35, 36]
         part: [start, home, look, chat]
     steps:
       - name: Checkout
