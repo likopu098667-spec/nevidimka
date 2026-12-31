@@ -11,7 +11,7 @@ on:
         required: true
       gpu:
         description: 'Emulated GPU'
-        default: swiftshader_indirect
+        default: lavapipe
 
 permissions:
   actions: read
