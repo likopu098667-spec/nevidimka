@@ -360,6 +360,8 @@
     <string name="NevidimkaTabChannels">Channels</string>
     <string name="NevidimkaTabBots">Bots</string>
     <string name="NevidimkaGhostInfo">Offline, reading, typing</string>
+    <string name="NevidimkaMemberMessages">Member\'s messages</string>
+    <string name="NevidimkaMyMessages">My messages</string>
     <string name="NevidimkaOn">On</string>
     <string name="NevidimkaOff">Off</string>
     <string name="NevidimkaPage1Message">An unofficial app\nfor **Telegram** chats.</string>

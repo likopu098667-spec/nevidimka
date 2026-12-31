@@ -28,7 +28,7 @@ jobs:
       fail-fast: false
       matrix:
         api: [31, 34, 36]
-        part: [screens, chat]
+        part: [start, home, look, chat]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -50,6 +50,9 @@ jobs:
             -storetype PKCS12 -keystore secrets/signing-key.p12 -storepass launch-test
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
           python3 Tools/nevidimka/sign_apk.py --apk unsigned/*.apk --out signed.apk --secrets secrets --build-tools "$tools"
+      - name: Build stand-ins for ClearFeed
+        if: matrix.part == 'chat'
+        run: bash Tools/nevidimka/clearfeed_stub.sh stubs
       - name: Start emulator
         env:
           API: ${{ matrix.api }}
@@ -70,7 +73,7 @@ jobs:
           pgrep -f 'avd test' > /dev/null || { cat emulator.log; exit 1; }
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Start the app
-        run: timeout 900 bash Tools/nevidimka/launch_test.sh signed.apk report ${{ matrix.part }}
+        run: timeout 900 bash Tools/nevidimka/launch_test.sh signed.apk report ${{ matrix.part }} stubs
       - name: Why the emulator stopped
         if: failure()
         run: |

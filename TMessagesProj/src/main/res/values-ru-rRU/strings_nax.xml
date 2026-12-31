@@ -345,6 +345,8 @@
     <string name="NevidimkaTabChannels">Каналы</string>
     <string name="NevidimkaTabBots">Боты</string>
     <string name="NevidimkaGhostInfo">Не в сети, чтение, набор текста</string>
+    <string name="NevidimkaMemberMessages">Сообщения участника</string>
+    <string name="NevidimkaMyMessages">Посмотреть мои сообщения</string>
     <string name="NevidimkaOn">Вкл.</string>
     <string name="NevidimkaOff">Выкл.</string>
     <string name="NevidimkaPage1Message">Неофициальное приложение\nдля чатов **Telegram**.</string>

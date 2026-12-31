@@ -48,11 +48,30 @@ def channel(cid, title, supergroup):
     return i32(0x4b1b7506) + i32(flags) + i32(cid) + i64(cid * 7) + string(title) + i32(0x37c1011c) + i32(NOW) + i32(0)
 
 
-def message(mid, kind, peer, sender, date, text, out):
+def vector(*items):
+    return i32(0x1cb5c415) + i32(len(items)) + b''.join(items)
+
+
+def voice(mid):
+    """A voice message of 7 seconds; its file does not exist."""
+    waveform = bytes((k * 37) % 256 for k in range(63))
+    attribute = i32(0x9852f9c6) + i32(1 << 10 | 1 << 2) + i32(7) + bytes([len(waveform)]) + waveform
+    document = i32(0x8fd4c4d8) + i32(0) + i64(mid) + i64(1) + string('') + i32(NOW) + string('audio/ogg') + i64(20000) + i32(2)
+    return i32(0x9cb070d7) + i32(1) + document + vector(attribute)
+
+
+def message(mid, kind, peer, sender, date, text, out, media=b''):
     # kind: constructor of the peer
+    link = text.startswith('https://')
     flags = (1 << 8 if sender else 0) | (2 if out else 0) | (1 << 14 if kind == 0xbddde532 and not sender else 0)
+    flags |= (1 << 9 if media else 0) | (1 << 7 if link else 0)
     data = i32(0x44f9b43d) + i32(flags) + i32(mid) + (i32(sender) if sender else b'')
-    return data + i32(kind) + i32(peer) + i32(date) + string(text) + string('')
+    data += i32(kind) + i32(peer) + i32(date) + string(text) + media
+    data += vector(i32(0x6ed02538) + i32(0) + i32(len(text))) if link else b''
+    return data + string('')
+
+
+LINK = 'https://www.instagram.com/reel/TestLink1/'
 
 
 USER, GROUP, CHANNEL = 0x9db1bc6d, 0xbad0e5bb, 0xbddde532
@@ -91,7 +110,14 @@ def main(db_path, prefs_path):
             mid += 1
             date = NOW - n * 1500 - (12 - k) * 60
             out = kind == USER and k % 3 == 1
-            data = message(mid, kind, peer, SELF if out else sender, date, f'Message {k + 1} of the test', out)
+            text, media = f'Message {k + 1} of the test', b''
+            if kind != USER and sender:
+                # a group: several members, another language, a voice message and a link
+                out = k == 5
+                sender = 2000 + k % 3
+                text = '' if k == 10 else LINK if k == 11 else f'Привет! Это проверочное сообщение номер {k + 1}'
+                media = voice(mid) if k == 10 else b''
+            data = message(mid, kind, peer, SELF if out else sender, date, text, out, media)
             row = dict(mid=mid, uid=did, read_state=1 if k < 10 else 0, send_state=0, date=date, data=data, out=int(out), ttl=0,
                        media=-1, imp=0, mention=0, forwards=0, thread_reply_id=0, is_channel=int(kind == CHANNEL),
                        reply_to_message_id=0, group_id=0, reply_to_story_id=0)

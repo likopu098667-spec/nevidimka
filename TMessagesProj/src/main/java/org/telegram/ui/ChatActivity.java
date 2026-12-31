@@ -421,6 +421,9 @@ import xyz.nextalone.nagram.ToggleResult;
 import xyz.nextalone.nagram.helper.BookmarksHelper;
 import xyz.nextalone.nagram.helper.DoubleTap;
 
+import app.nevidimka.FixedSettings;
+import app.nevidimka.InstagramLinks;
+
 @SuppressWarnings("unchecked")
 public class ChatActivity extends BaseFragment implements
         NotificationCenter.NotificationCenterDelegate,
@@ -488,6 +491,8 @@ public class ChatActivity extends BaseFragment implements
     private final static int nkbtn_report = 2041;
     private final static int nkbtn_clearDeleted = 2100;
     private final static int nkbtn_viewDeleted = 2101;
+    private final static int nkheaderbtn_member_messages = 2102;
+    private final static int nkheaderbtn_my_messages = 2103;
 
     public int shareAlertDebugMode = DEBUG_SHARE_ALERT_MODE_NORMAL;
     public boolean shareAlertDebugTopicsSlowMotion;
@@ -4912,8 +4917,10 @@ public class ChatActivity extends BaseFragment implements
                 RLottieDrawable drawable = new RLottieDrawable(R.raw.boosts, "" + R.raw.boosts, dp(24), dp(24));
                 if (NaConfig.INSTANCE.getChatMenuItemBoostGroup().Bool()) headerItem.lazilyAddSubItem(boost_group, drawable, LocaleController.getString(ChatObject.isChannelAndNotMegaGroup(currentChat) ? R.string.BoostingBoostChannelMenu : R.string.BoostingBoostGroupMenu));
             }
-            translateItem = headerItem.lazilyAddSubItem(translate, LlmConfig.llmIsDefaultProvider() ? R.drawable.magic_stick_solar : R.drawable.msg_translate, LocaleController.getString(R.string.TranslateMessage));
-            updateTranslateItemVisibility();
+            if (getMessagesController().getTranslateController().isFeatureAvailable()) {
+                translateItem = headerItem.lazilyAddSubItem(translate, LlmConfig.llmIsDefaultProvider() ? R.drawable.magic_stick_solar : R.drawable.msg_translate, LocaleController.getString(R.string.TranslateMessage));
+                updateTranslateItemVisibility();
+            }
             /*if (currentChat != null && !currentChat.creator && !ChatObject.hasAdminRights(currentChat)) {
                 headerItem.lazilyAddSubItem(report, R.drawable.msg_report, LocaleController.getString(R.string.ReportChat));
             }*/
@@ -4959,6 +4966,10 @@ public class ChatActivity extends BaseFragment implements
             hideTitleItem = NaConfig.INSTANCE.getChatMenuItemHideTitle().Bool() ? headerItem.lazilyAddSubItem(nkheaderbtn_hide_title, R.drawable.hide_title, getString(R.string.HideTitle)) : null;
             if (NaConfig.INSTANCE.getChatMenuItemViewDeleted().Bool() && NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) headerItem.lazilyAddSubItem(nkbtn_viewDeleted, R.drawable.msg_view_file, getString(R.string.ViewDeleted));
             if (NaConfig.INSTANCE.getChatMenuItemClearDeleted().Bool() && NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) headerItem.lazilyAddSubItem(nkbtn_clearDeleted, R.drawable.msg_clear, getString(R.string.ClearDeleted));
+            if (searchItem != null && currentChat != null && !ChatObject.isChannelAndNotMegaGroup(currentChat) && !ChatObject.isMonoForum(currentChat)) {
+                headerItem.lazilyAddSubItem(nkheaderbtn_member_messages, R.drawable.msg_usersearch, getString(R.string.NevidimkaMemberMessages));
+                headerItem.lazilyAddSubItem(nkheaderbtn_my_messages, R.drawable.msg_message, getString(R.string.NevidimkaMyMessages));
+            }
             if (!isTopic) {
                 if (NaConfig.INSTANCE.getChatMenuItemDeleteOwnMessages().Bool() && (ChatObject.isMegagroup(currentChat) || currentChat != null && !ChatObject.isChannel(currentChat))) {
                     headerItem.lazilyAddSubItem(nkheaderbtn_zibi, R.drawable.msg_delete, LocaleController.getString(R.string.DeleteAllFromSelf));
@@ -7864,6 +7875,7 @@ public class ChatActivity extends BaseFragment implements
                 TLRPC.Chat chat = (TLRPC.Chat) object;
                 if (searchingForUser && searchContainer != null && searchContainer.getVisibility() == View.VISIBLE) {
                     searchUserMessages(null, chat);
+                    showMessagesSearchListView(searchingMemberMessages);
                 } else {
                     String username = ChatObject.getPublicUsername(chat);
                     if (username != null) {
@@ -7874,6 +7886,7 @@ public class ChatActivity extends BaseFragment implements
                 TLRPC.User user = (TLRPC.User) object;
                 if (searchingForUser && searchContainer != null && searchContainer.getVisibility() == View.VISIBLE) {
                     searchUserMessages(user, null);
+                    showMessagesSearchListView(searchingMemberMessages);
                 } else {
                     if (UserObject.getPublicUsername(user) != null) {
                         chatActivityEnterView.replaceWithText(start, len, "@" + UserObject.getPublicUsername(user) + " ", false);
@@ -12019,6 +12032,9 @@ public class ChatActivity extends BaseFragment implements
             bulletin.updatePosition();
         }
     }
+
+    /** The search was opened by "Member's messages": the messages are shown as a list. */
+    private boolean searchingMemberMessages;
 
     private void searchUserMessages(TLRPC.User user, TLRPC.Chat chat) {
         searchingUserMessages = user;
@@ -40329,6 +40345,7 @@ public class ChatActivity extends BaseFragment implements
             checkUi_botMenuPosition();
             searchingUserMessages = null;
             searchingChatMessages = null;
+            searchingMemberMessages = false;
             searchingHashtag = null;
 			searchItem.setSearchFieldHint(isSupportedTags() ? LocaleController.getString(R.string.SavedTagSearchHint) : LocaleController.getString(R.string.Search));
             searchItem.setSearchFieldCaption(null);
@@ -42687,6 +42704,9 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public void needOpenWebView(MessageObject message, String url, String title, String description, String originalUrl, int w, int h) {
+            if (originalUrl != null && InstagramLinks.openInClearFeed(getContext(), Uri.parse(originalUrl))) {
+                return;
+            }
             try {
                 EmbedBottomSheet.show(ChatActivity.this, message, photoViewerProvider, title, description, originalUrl, url, w, h, isKeyboardVisible());
             } catch (Throwable e) {
@@ -42701,6 +42721,9 @@ public class ChatActivity extends BaseFragment implements
             }
             Uri uri = Uri.parse(url);
             if (uri == null) {
+                return;
+            }
+            if (InstagramLinks.openInClearFeed(getContext(), uri)) {
                 return;
             }
             if (!safe && Browser.isTelegraphUrl(url, false)) {
@@ -46390,6 +46413,16 @@ public class ChatActivity extends BaseFragment implements
             clearSelectionMode();
         } else if (id == nkactionbarbtn_selectBetween) {
             performSelectBetweenMessages();
+        } else if (id == nkheaderbtn_member_messages) {
+            openSearchWithText("");
+            if (searchUserButton != null) {
+                searchingMemberMessages = true;
+                searchUserButton.callOnClick();
+            }
+        } else if (id == nkheaderbtn_my_messages) {
+            openSearchWithText("");
+            searchUserMessages(getUserConfig().getCurrentUser(), null);
+            showMessagesSearchListView(true);
         } else if (id == nkheaderbtn_zibi) {
             getMessageHelper().createDeleteHistoryAlert(ChatActivity.this, currentChat, forumTopic, mergeDialogId, themeDelegate);
         } else if (id == nkbtn_clearDeleted) {
@@ -48690,7 +48723,7 @@ public class ChatActivity extends BaseFragment implements
                             options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
                             icons.add(R.drawable.msg_download);
                         }
-                        if (!TextUtils.isEmpty(selectedObject.getVoiceTranscription())) {
+                        if (!FixedSettings.NO_VOICE_TO_TEXT && !TextUtils.isEmpty(selectedObject.getVoiceTranscription())) {
                             items.add(LlmConfig.isLLMTranslatorAvailable() ? getString(R.string.TranslateMessageLLM) : getString(R.string.Translate));
                             options.add(nkbtn_translateVoice);
                             icons.add(LlmConfig.isLLMTranslatorAvailable() ? R.drawable.magic_stick_solar : R.drawable.msg_translate);

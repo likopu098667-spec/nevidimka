@@ -7,6 +7,8 @@ import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
 
+import app.nevidimka.FixedSettings;
+
 public class MessageCustomParamsHelper {
 
     public static boolean isEmpty(TLRPC.Message message) {
@@ -176,7 +178,8 @@ public class MessageCustomParamsHelper {
             }
             message.voiceTranscriptionForce = (flags & 2) != 0;
             message.summarizedOpen = (flags & 512) != 0;
-            message.voiceTranscriptionOpen = stream.readBool(exception);
+            // a text opened in an older version could not be closed without the button
+            message.voiceTranscriptionOpen = stream.readBool(exception) && !FixedSettings.NO_VOICE_TO_TEXT;
             message.voiceTranscriptionFinal = stream.readBool(exception);
             message.voiceTranscriptionRated = stream.readBool(exception);
             message.voiceTranscriptionId = stream.readInt64(exception);

@@ -22,6 +22,9 @@ public final class FixedSettings {
     /** This app offers no Premium, Stars, gifts or business features. */
     public static final boolean NO_PAID_FEATURES = true;
 
+    /** Voice messages have no button that turns them into text. */
+    public static final boolean NO_VOICE_TO_TEXT = true;
+
     /** Options with a value chosen for this app. */
     private static final Map<String, Object> CHOSEN = new HashMap<>();
 
@@ -98,6 +101,8 @@ public final class FixedSettings {
         CHOSEN.put("showMessageDetails", false);
         CHOSEN.put("showDeleteDownloadedFile", false);
         CHOSEN.put("ChatMenuItemHideTitle", false);
+        // no "Translate" bar at the top of the chats, a single message can still be translated
+        CHOSEN.put("TelegramUIAutoTranslate", false);
         // no paid features, and no pretending to have them
         CHOSEN.put("HidePremiumSection", true);
         CHOSEN.put("localPremium", false);

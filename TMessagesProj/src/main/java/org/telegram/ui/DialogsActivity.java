@@ -296,6 +296,8 @@ import tw.nekomimi.nekogram.settings.GhostModeActivity;
 import tw.nekomimi.nekogram.ui.BookmarkManagerActivity;
 import xyz.nextalone.nagram.NaConfig;
 
+import app.nevidimka.HomeButtons;
+
 public class DialogsActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, FloatingDebugProvider, FactorAnimator.Target, MainTabsActivity.TabFragmentDelegate {
     private final int ADDITIONAL_LIST_HEIGHT_DP = Build.VERSION.SDK_INT >= 31 ? 48 : 0;
 
@@ -1724,6 +1726,69 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         actionBar.getTitlesContainer().setVisibility(titleAlpha > 0 ? View.VISIBLE : View.INVISIBLE);
         actionBar.getAdditionalSubTitleOverlayContainer().setAlpha(titleAlpha);
         actionBar.getAdditionalSubTitleOverlayContainer().setVisibility(titleAlpha > 0 ? View.VISIBLE : View.INVISIBLE);
+        updateHomeButtonsAlpha();
+    }
+
+    private HomeButtons homeButtons;
+    private CharSequence homeStatus;
+
+    /** The main screen has buttons in its header instead of a title. */
+    private boolean isHomeScreen() {
+        return initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect && searchString == null && folderId == 0 && communityId == 0;
+    }
+
+    private void createHomeButtons(Context context) {
+        homeButtons = new HomeButtons(context, actionBar);
+        homeButtons.addButton(R.drawable.left_status_profile, getString(R.string.MyProfile), () -> {
+            Bundle args = new Bundle();
+            args.putLong("user_id", getUserConfig().getClientUserId());
+            args.putBoolean("my_profile", true);
+            presentFragment(new ProfileActivity(args));
+        });
+        homeButtons.addButton(R.drawable.outline_groups_24, getString(R.string.NewGroup), () -> presentFragment(new GroupCreateActivity(new Bundle())));
+        homeButtons.addButton(R.drawable.outline_channel_24, getString(R.string.NewChannel), () -> {
+            SharedPreferences channelPrefs = MessagesController.getGlobalMainSettings();
+            if (channelPrefs.getBoolean("channel_intro", false)) {
+                Bundle args = new Bundle();
+                args.putInt("step", 0);
+                presentFragment(new ChannelCreateActivity(args));
+            } else {
+                presentFragment(new ActionIntroActivity(ActionIntroActivity.ACTION_TYPE_CHANNEL_CREATE));
+                channelPrefs.edit().putBoolean("channel_intro", true).apply();
+            }
+        });
+        homeButtons.addButton(R.drawable.msg_contacts, getString(R.string.Contacts), () -> {
+            Bundle args = new Bundle();
+            args.putBoolean("needPhonebook", true);
+            presentFragment(new ContactsActivity(args));
+        });
+        homeButtons.addButton(R.drawable.msg_settings_old, getString(R.string.Settings), () -> {
+            getContactsController().loadGlobalPrivacySetting();
+            presentFragment(new SettingsActivity());
+        });
+        homeButtons.setStatus(homeStatus);
+        updateHomeButtonsColors();
+        actionBar.addView(homeButtons, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.LEFT));
+        updateHomeButtonsAlpha();
+    }
+
+    private void updateHomeButtonsColors() {
+        if (homeButtons != null) {
+            final boolean old = hasOldHeader();
+            homeButtons.setColors(
+                old ? 0xffffffff : getThemedColor(Theme.key_actionBarDefaultIcon),
+                old ? 0xff406d94 : getThemedColor(Theme.key_actionBarDefaultSelector)
+            );
+        }
+    }
+
+    private void updateHomeButtonsAlpha() {
+        if (homeButtons != null) {
+            final float alpha = lastActionBarTitleAlpha * (1f - getRightSlidingProgress())
+                * (1f - animatorSearchVisible.getFloatValue()) * (1f - animatorDoneButtonVisible.getFloatValue());
+            homeButtons.setAlpha(alpha);
+            homeButtons.setVisibility(alpha > 0 ? View.VISIBLE : View.INVISIBLE);
+        }
     }
 
     public static float viewOffset = 0.0f;
@@ -3204,7 +3269,22 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
             @Override
             protected boolean shouldClipChild(View child) {
-                return super.shouldClipChild(child) || child == doneItem;
+                return super.shouldClipChild(child) || child == doneItem || child == homeButtons;
+            }
+
+            @Override
+            public void setTitle(CharSequence value, Drawable rightDrawable) {
+                if (!isHomeScreen()) {
+                    super.setTitle(value, rightDrawable);
+                }
+            }
+
+            @Override
+            public void setTitleColor(int color) {
+                // would create an empty title
+                if (!isHomeScreen()) {
+                    super.setTitleColor(color);
+                }
             }
 
             @Override
@@ -3281,6 +3361,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void setTitleOverlayText(String title, int titleId, Runnable action) {
+        if (isHomeScreen()) {
+            homeStatus = title == null ? null : LocaleController.getString(title, titleId);
+            if (homeButtons != null) {
+                homeButtons.setStatus(homeStatus);
+            }
+            return;
+        }
         super.setTitleOverlayText(title, titleId, action);
         if (actionBar != null && selectAnimatedEmojiDialog != null && selectAnimatedEmojiDialog.getContentView() instanceof SelectAnimatedEmojiDialog) {
             SimpleTextView textView = actionBar.getTitleTextView();
@@ -3537,7 +3624,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         });
         fragmentSearchFieldWatcher.setDoNotCloseAfterFieldEmpty();
 
-        if (initialDialogsType == DIALOGS_TYPE_DEFAULT) {
+        optionsItem = null;
+        if (initialDialogsType == DIALOGS_TYPE_DEFAULT && (isArchive() || communityId != 0)) {
             optionsItem = menu.addItem(4, R.drawable.ic_ab_other);
             optionsItem.setContentDescription(LocaleController.getString(R.string.AccDescrMoreOptions));
             optionsItem.setOnClickListener(v -> {
@@ -3626,6 +3714,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 communityAvatarImage.setRoundRadius(dp(11));
                 communityAvatarImage.setForUserOrChat(community, communityAvatarDrawable);
                 actionBar.addView(communityAvatarImage, LayoutHelper.createFrame(32, 32, Gravity.BOTTOM | Gravity.LEFT, 58, 0, 0, 12f));
+            } else if (isHomeScreen()) {
+                statusDrawable = null;
+                actionBarTitleNax = TypefaceHelper.getTitleText(currentAccount);
+                createHomeButtons(context);
             } else {
                 if (NaConfig.INSTANCE.getCustomTitleUserName().Bool() && actionBar != null) {
                     actionBar.setTitleScrollNonFitText(true);
@@ -3635,7 +3727,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 actionBar.setTitle(actionBarTitleNax = TypefaceHelper.getTitleText(currentAccount), statusDrawable);
                 updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);
             }
-            if (folderId == 0) {
+            if (folderId == 0 && !isHomeScreen()) {
                 actionBar.setSupportsHolidayImage(true);
             }
         }
@@ -6036,7 +6128,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     public void showSelectStatusDialog() {
-        if (selectAnimatedEmojiDialog != null || SharedConfig.appLocked || (hasStories && !dialogStoriesCell.isExpanded())) {
+        if (statusDrawable == null || selectAnimatedEmojiDialog != null || SharedConfig.appLocked || (hasStories && !dialogStoriesCell.isExpanded())) {
             return;
         }
         final SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow[] popup = new SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow[1];
@@ -9372,6 +9464,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void updateOldHeaderColors() {
+        updateHomeButtonsColors();
         if (actionBar == null || !hasMainTabs || folderId != 0 || communityId != 0) {
             return;
         }
@@ -14008,33 +14101,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return;
         }
 
-        io.add(R.drawable.left_status_profile, getString(R.string.MyProfile), () -> {
-            Bundle args = new Bundle();
-            args.putLong("user_id", getUserConfig().getClientUserId());
-            args.putBoolean("my_profile", true);
-            presentFragment(new ProfileActivity(args));
-        });
-        io.add(R.drawable.outline_groups_24, getString(R.string.NewGroup), () -> presentFragment(new GroupCreateActivity(new Bundle())));
-        io.add(R.drawable.outline_channel_24, getString(R.string.NewChannel), () -> {
-            SharedPreferences channelPrefs = MessagesController.getGlobalMainSettings();
-            if (channelPrefs.getBoolean("channel_intro", false)) {
-                Bundle args = new Bundle();
-                args.putInt("step", 0);
-                presentFragment(new ChannelCreateActivity(args));
-            } else {
-                presentFragment(new ActionIntroActivity(ActionIntroActivity.ACTION_TYPE_CHANNEL_CREATE));
-                channelPrefs.edit().putBoolean("channel_intro", true).apply();
-            }
-        });
-        io.add(R.drawable.msg_contacts, getString(R.string.Contacts), () -> {
-            Bundle args = new Bundle();
-            args.putBoolean("needPhonebook", true);
-            presentFragment(new ContactsActivity(args));
-        });
-        io.add(R.drawable.msg_settings_old, getString(R.string.Settings), () -> presentFragment(new SettingsActivity()));
-
-        io.show();
-        io.setTranslationY(-dp(64));
     }
 
     @Override
@@ -14339,6 +14405,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         final float factor3 = 1f - animatorDoneButtonVisible.getFloatValue();
         final float factor = factor1 * factor2 * factor3;
         FragmentFloatingButton.setAnimatedVisibility(optionsItem, factor);
+        updateHomeButtonsAlpha();
     }
 
     private void checkUi_itemPasscodeVisibility() {

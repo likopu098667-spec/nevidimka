@@ -59,6 +59,8 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import app.nevidimka.InstagramLinks;
+
 public class Browser {
 
     private static WeakReference<CustomTabsSession> customTabsCurrentSession;
@@ -290,6 +292,9 @@ public class Browser {
 
     public static void openUrl(final Context context, Uri uri, boolean _allowCustom, boolean tryTelegraph, boolean forceNotInternalForApps, Progress inCaseLoading, String browser, boolean allowIntent, boolean allowInAppBrowser, boolean forceRequest) {
         if (context == null || uri == null) {
+            return;
+        }
+        if (allowInAppBrowser && browser == null && InstagramLinks.openInClearFeed(context, uri)) {
             return;
         }
         final int currentAccount = UserConfig.selectedAccount;

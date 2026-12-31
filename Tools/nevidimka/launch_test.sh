@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Installs the APK on the running emulator, starts it several times and fails if the app crashes.
-#   launch_test.sh signed.apk report-dir [screens|chat]
-# "screens" is the start of the app, its menu and settings, "chat" is a chat, the search and the Russian texts:
-# the emulators on GitHub often stop by themselves in one long test.
+#   launch_test.sh signed.apk report-dir [start|home|look|chat] [clearfeed-stubs-dir]
+# "start" is the first start and the login, "home" the main screen, its buttons and the settings, "look" the search,
+# the selection of chats, narrow screens, the dark theme and Russian, "chat" a group with its menu and links.
 # The emulator is offline, so the made-up API keys of the test never reach Telegram.
 set -uo pipefail
 
 apk="$1"
 report="$2"
-part="${3:-screens}"
+part="${3:-start}"
+stubs="${4:-stubs}"
 package=app.nevidimka.client
 mkdir -p "$report"
 failed=0
@@ -38,7 +39,8 @@ read -r width height < <(adb shell wm size | tr -d '\r' | sed -nE 's/.*: ([0-9]+
 # no command may wait forever for an emulator that has stopped
 adb() { timeout 60 adb "$@"; }
 
-# check NAME: saves the log and the screen, fails if the app is not running or has crashed
+# check NAME [anywhere]: saves the log and the screen, fails if the app is not running or has crashed,
+# or, without "anywhere", if another app is on the screen
 check() {
   local log="$report/logcat-$1.txt" pid
   if [ "$(adb get-state 2> /dev/null)" != device ]; then
@@ -52,7 +54,7 @@ check() {
     failed=1
     echo "::error::$1: the app crashed"
     grep -E 'AndroidRuntime|DEBUG   |libc    |linker  ' "$log" | head -n 120
-  elif ! adb shell dumpsys activity activities | grep -E 'ResumedActivity' | grep -q "$package"; then
+  elif [ "${2:-}" != anywhere ] && ! adb shell dumpsys activity activities | grep -E 'ResumedActivity' | grep -q "$package"; then
     failed=1
     echo "::error::$1: the app is not on the screen"
   else
@@ -69,7 +71,7 @@ launch
 sleep 25
 check 1-first-start
 
-if [ "$part" = screens ]; then
+if [ "$part" = start ]; then
 for page in 2 3 4 5 6; do
   adb shell input swipe $((width * 8 / 10)) $((height / 2)) $((width / 10)) $((height / 2)) 250
   sleep 1
@@ -94,6 +96,17 @@ check 5-second-start
 adb shell input tap $((width / 2)) $((height * ${START_BUTTON_PERCENT:-85} / 100))
 sleep 6
 check 6-login-screen
+
+# the same in Russian (the language of one app can be set since Android 13)
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then
+  adb shell cmd uimode night no
+  adb shell pm clear "$package" > /dev/null
+  adb shell cmd locale set-app-locales "$package" --user 0 --locales ru-RU
+  launch
+  sleep 10
+  check 7-russian-first-start
+fi
+exit "$failed"
 fi
 
 # --- the screens after the login, with a made-up account and made-up chats
@@ -137,28 +150,53 @@ adb logcat -c
 launch
 sleep 15
 check 10-groups
-if [ "$part" = screens ]; then
+header=('My Profile' 'New Group' 'New Channel' 'Contacts' 'Settings')
+
+# back_to TEXT: goes back until TEXT is on the screen
+back_to() {
+  for _ in 1 2 3 4; do
+    ui expect "$1" 2> /dev/null && return 0
+    adb shell input keyevent BACK
+    sleep 2
+  done
+  ui expect "$1"
+}
+
+# opens NAME CHECK-NAME: the button of the main screen
+opens() {
+  must "opening '$1'" ui tap "$1"
+  sleep 4
+  check "$2"
+  ui texts > "$report/texts-$2.txt"
+}
+
+if [ "$part" = home ]; then
+ui texts > "$report/texts-home.txt"
+must 'the main screen' ui expect "${header[@]}" 'Search' 'Private'
+must 'the main screen' ui absent 'More options' 'Невидимка'
+must 'the state of the connection' ui any 'Waiting for network' 'Connecting'
 for name in 11-private 12-channels 13-bots; do
   adb shell input swipe $((width * 8 / 10)) $((height / 2)) $((width / 10)) $((height / 2)) 200
   sleep 3
   check "$name"
 done
 
-must 'opening the menu' ui tap 'More options'
-sleep 2
-check 14-menu
-ui texts > "$report/texts-menu.txt"
-must 'the menu' ui expect 'My Profile' 'New Group' 'New Channel' 'Contacts' 'Settings'
-must 'the menu' ui absent 'Saved Messages' 'Archived Chats' 'Calls' 'Ghost'
-must 'opening the settings' ui tap 'Settings'
-sleep 4
-check 15-settings
-ui texts > "$report/texts-settings.txt"
+opens 'My Profile' 14-my-profile
+must 'the profile' ui expect 'Test Account'
+must 'the way back from the profile' back_to 'New Channel'
+opens 'New Group' 14-new-group
+must 'the way back from the new group' back_to 'New Channel'
+opens 'New Channel' 14-new-channel
+must 'the way back from the new channel' back_to 'Contacts'
+opens 'Contacts' 14-contacts
+must 'the contacts' ui expect 'Friend'
+must 'the way back from the contacts' back_to 'New Channel'
+
+opens 'Settings' 15-settings
 must 'the settings' ui expect 'Ghost Mode' 'Save Deleted Messages' 'Save Edits History'
 must 'opening the ghost mode' ui tap 'Ghost Mode'
 sleep 3
 check 16-ghost-mode
-ui texts > "$report/texts-ghost.txt"
 adb shell input tap $((width * 94 / 100)) $((height * 22 / 100))
 sleep 2
 check 16-ghost-mode-on
@@ -170,81 +208,125 @@ sleep 3
 must 'closing the hint of the archive' ui tap 'Got it'
 sleep 2
 check 17-archive
+ui texts > "$report/texts-archive.txt"
+must 'the menu of the archive' ui expect 'More options'
+must 'the title of the archive' ui expect 'Archived'
 adb shell input keyevent BACK
 sleep 2
-adb shell input swipe $((width / 2)) $((height * 8 / 10)) $((width / 2)) $((height * 2 / 10)) 300
-sleep 2
+for _ in 1 2; do
+  adb shell input swipe $((width / 2)) $((height * 8 / 10)) $((width / 2)) $((height * 2 / 10)) 300
+  sleep 2
+done
 check 18-settings-end
 ui texts > "$report/texts-settings-end.txt"
 must 'the version line' ui expect 'Невидимка 12'
 must 'the end of the settings' ui expect 'Language'
 must 'the end of the settings' ui absent 'Premium' 'Stars' 'My TON' 'Business' 'Send a Gift' 'Chat Folders'
-adb shell input keyevent BACK
-sleep 3
-
-must 'opening the menu again' ui tap 'More options'
-sleep 2
-must 'opening the contacts' ui tap 'Contacts'
-sleep 3
-check 18-contacts
-adb shell input keyevent BACK
-sleep 3
+must 'the way back from the settings' back_to 'New Channel'
+# the ghost mode is on: still no title and no ghost
+check 19-home-with-ghost
+must 'the main screen in the ghost mode' ui absent 'Невидимка'
 exit "$failed"
 fi
 
-chat() {
-  adb shell input tap $((width / 2)) $((height * 30 / 100))
-  sleep 6
-  if adb logcat -d | grep -q 'ndk_translation.*CHECK failed'; then
-    echo "25-chat: not checked, the ARM translation of this emulator has failed"
-    return
-  fi
-  check 25-chat
-  ui texts > "$report/texts-chat.txt"
-  must 'the chat' ui expect 'Go back'
-  must 'the chat' ui absent 'Private'
-  adb shell input keyevent BACK
-  sleep 3
-  check 26-back-from-chat
-  must 'the way back from the chat' ui expect 'Private'
-}
-
-# The language detection of the app runs a neural network in a chat, and the ARM translation of the
-# Android 12 emulator does not know one of its instructions (there is no translation on a phone):
-# there the chat comes last.
-sdk="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
-[ "$sdk" -ge 33 ] && chat
-
+if [ "$part" = look ]; then
 adb shell input swipe $((width / 2)) $((height * 30 / 100)) $((width / 2)) $((height * 30 / 100)) 900
 sleep 2
 check 20-selected-chat
+ui texts > "$report/texts-selected.txt"
+must 'the selection' ui absent 'New Channel'
 adb shell input keyevent BACK
 sleep 2
-must 'opening the search' ui tap 'Search'
-sleep 3
-check 21-search
-adb shell input keyevent BACK
-sleep 1
-adb shell input keyevent BACK
-sleep 2
+must 'the end of the selection' ui expect "${header[@]}"
+opens 'Search' 21-search
+must 'the search' ui absent 'New Channel'
+must 'the end of the search' back_to 'New Channel'
+must 'the buttons after the search' ui expect "${header[@]}"
+
+# 360 dp and 320 dp instead of the 392 dp of this phone
+for dp in 360 320; do
+  density=$((width * 160 / dp))
+  adb shell wm density "$density"
+  sleep 6
+  check "22-width-$dp"
+  must "the header, $dp dp" ui row $((44 * density / 160)) "${header[@]}" 'Search'
+done
+adb shell wm density reset
+sleep 5
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 1
+sleep 5
+check 22-landscape
+adb shell settings put system user_rotation 0
+sleep 5
 adb shell cmd uimode night yes
 sleep 4
 check 22-dark-chats
-
-# the same in Russian (the language of one app can be set since Android 13)
+# the language of one app can be set since Android 13
 if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then
   adb shell cmd uimode night no
   adb shell cmd locale set-app-locales "$package" --user 0 --locales ru-RU
   sleep 4
   check 23-russian-chats
 fi
-
-if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then
-  adb shell pm clear "$package" > /dev/null
-  adb shell cmd locale set-app-locales "$package" --user 0 --locales ru-RU
-  launch
-  sleep 10
-  check 24-russian-first-start
+exit "$failed"
 fi
-[ "$sdk" -lt 33 ] && adb shell cmd uimode night no && sleep 3 && chat
+
+link='https://www.instagram.com/reel/TestLink1/'
+on_screen() { adb shell dumpsys activity activities | grep -E 'ResumedActivity' | head -n 1; }
+
+adb shell input tap $((width / 2)) $((height * 30 / 100))
+sleep 6
+if adb logcat -d | grep -q 'ndk_translation.*CHECK failed'; then
+  # not a crash on a phone, which needs no translation
+  echo "::warning::25-chat: not checked, the ARM translation of this emulator has failed"
+  exit "$failed"
+fi
+check 25-chat
+ui texts > "$report/texts-chat.txt"
+must 'the chat' ui expect 'Go back' 'More options'
+must 'the chat' ui absent 'Private' 'Translate to' 'Transcription'
+
+opens 'More options' 26-group-menu
+must 'the menu of the group' ui expect 'Search' "Member's messages" 'My messages' 'Delete My Messages' 'Clear'
+must 'the menu of the group' ui absent 'Translate'
+opens 'My messages' 27-my-messages
+must 'my messages' ui expect 'Test'
+must 'the way back from my messages' back_to 'More options'
+
+must 'opening the menu again' ui tap 'More options'
+sleep 2
+opens "Member's messages" 28-members
+must 'the members' ui expect 'Friend 1' 'Friend 2'
+opens 'Friend 2' 29-member-messages
+must 'the messages of a member' ui expect 'Friend 2'
+must 'the way back from the messages of a member' back_to 'More options'
+check 30-chat-again
+
+# a link to Instagram: without ClearFeed, with a ClearFeed that knows no links, and with one that does
+must 'tapping the link' ui link "$link"
+sleep 6
+check 31-link-without-clearfeed anywhere
+on_screen
+for version in 12 13; do
+  adb shell am force-stop com.android.chrome
+  adb install -r "$stubs/clearfeed-$version.apk" || failed=1
+  launch
+  sleep 3
+  must "the way back to the chat, $version" back_to 'More options'
+  must 'tapping the link' ui link "$link"
+  sleep 6
+  check "32-link-clearfeed-$version" anywhere
+  on_screen
+  if [ "$version" = 13 ]; then
+    must 'the link in ClearFeed' ui expect "opened $link"
+  else
+    must 'the old ClearFeed' ui absent 'opened '
+  fi
+done
+launch
+sleep 3
+must 'the way back to the chat' back_to 'More options'
+must 'the way back from the chat' back_to 'Private'
+check 33-back-from-chat
 exit "$failed"
