@@ -88,7 +88,7 @@ def main(db_path, prefs_path):
     chats, dialogs = {}, []
     for i in range(14):
         uid = 2000 + i
-        users[uid] = user(uid, f'Friend {i + 1}', contact=i % 3 != 2, mutual=i % 3 == 0)
+        users[uid] = user(uid, 'Zinaida' if i == 3 else f'Friend {i + 1}', contact=i % 3 != 2, mutual=i % 3 == 0)
         dialogs.append((uid, USER, uid, uid))
     for i in range(12):
         chats[3000 + i] = group(3000 + i, f'Group {i + 1}') if i % 2 else channel(3000 + i, f'Supergroup {i + 1}', True)
