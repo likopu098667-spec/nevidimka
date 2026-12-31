@@ -20,6 +20,8 @@ for _ in $(seq 1 120); do
 done
 adb shell getprop ro.build.version.release
 adb shell getprop ro.product.cpu.abilist
+# "... isn't responding" of another app would cover the screen
+adb shell settings put global hide_error_dialogs 1
 adb shell svc wifi disable
 adb shell svc data disable
 adb shell input keyevent 82
@@ -190,6 +192,29 @@ sleep 3
 exit "$failed"
 fi
 
+chat() {
+  adb shell input tap $((width / 2)) $((height * 30 / 100))
+  sleep 6
+  if adb logcat -d | grep -q 'ndk_translation.*CHECK failed'; then
+    echo "25-chat: not checked, the ARM translation of this emulator has failed"
+    return
+  fi
+  check 25-chat
+  ui texts > "$report/texts-chat.txt"
+  must 'the chat' ui expect 'Go back'
+  must 'the chat' ui absent 'Private'
+  adb shell input keyevent BACK
+  sleep 3
+  check 26-back-from-chat
+  must 'the way back from the chat' ui expect 'Private'
+}
+
+# The language detection of the app runs a neural network in a chat, and the ARM translation of the
+# Android 12 emulator does not know one of its instructions (there is no translation on a phone):
+# there the chat comes last.
+sdk="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+[ "$sdk" -ge 33 ] && chat
+
 adb shell input swipe $((width / 2)) $((height * 30 / 100)) $((width / 2)) $((height * 30 / 100)) 900
 sleep 2
 check 20-selected-chat
@@ -214,22 +239,6 @@ if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then
   check 23-russian-chats
 fi
 
-# a chat comes last: the language detection of the app runs a neural network there, and the ARM translation
-# of the Android 12 emulator does not know one of its instructions (there is no translation on a phone)
-adb shell cmd uimode night no
-sleep 3
-adb shell input tap $((width / 2)) $((height * 30 / 100))
-sleep 6
-if adb logcat -d | grep -q 'ndk_translation.*CHECK failed'; then
-  echo "25-chat: not checked, the ARM translation of this emulator has failed"
-else
-  check 25-chat
-  ui texts > "$report/texts-chat.txt"
-  adb shell input keyevent BACK
-  sleep 3
-  check 26-back-from-chat
-fi
-
 if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then
   adb shell pm clear "$package" > /dev/null
   adb shell cmd locale set-app-locales "$package" --user 0 --locales ru-RU
@@ -237,4 +246,5 @@ if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then
   sleep 10
   check 24-russian-first-start
 fi
+[ "$sdk" -lt 33 ] && adb shell cmd uimode night no && sleep 3 && chat
 exit "$failed"
