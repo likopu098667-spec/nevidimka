@@ -12146,7 +12146,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     private void updateFlagSecure() {
-        /*if (flagSecure == null) {
+        if (flagSecure == null) {
             Activity activity = AndroidUtilities.findActivity(getContext());
             Window window = activity == null ? null : activity.getWindow();
             if (window != null) {
@@ -12165,7 +12165,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
         if (flagSecure != null) {
             flagSecure.invalidate();
-        }*/
+        }
     }
 
     public void checkVideoPlayback(boolean allowStart, Bitmap thumb) {

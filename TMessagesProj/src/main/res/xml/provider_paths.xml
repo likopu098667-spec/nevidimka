@@ -10,6 +10,7 @@
         path="media/" />
     <files-path name="logs" path="/logs/"/>
     <files-path name="cache" path="/cache/"/>
+    <files-path name="saved" path="Saved Attachments/"/>
     <root-path name="external_files" path="/storage/" />
     <cache-path name="cache_root" path="." />
 </paths>

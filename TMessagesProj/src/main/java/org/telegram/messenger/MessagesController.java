@@ -8,6 +8,9 @@
 
 package org.telegram.messenger;
 
+import app.nevidimka.GhostRequests;
+import app.nevidimka.SaveRules;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 import static org.telegram.messenger.NotificationsController.TYPE_CHANNEL;
@@ -9456,58 +9459,7 @@ public class MessagesController extends BaseController implements NotificationCe
         int ayuDeletedMessagesCount = 0;
         if (!scheduled && NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
             var ayuMessagesController = AyuMessagesController.getInstance();
-            if (DialogObject.isEncryptedDialog(dialogId) && messages != null && !messages.isEmpty()) { // process TTL messages from secrets
-                final ArrayList<Integer> messagesCopy = new ArrayList<>(messages);
-                final long dialogIdFinal = dialogId;
-                getMessagesStorage().getStorageQueue().postRunnable(() -> {
-                    for (int a = 0; a < messagesCopy.size(); a++) {
-                        int msgId = messagesCopy.get(a);
-                        if (AyuState.isDeletePermitted(dialogIdFinal, msgId)) {
-                            continue;
-                        }
-                        MessageObject obj = dialogMessagesByIds.get(msgId);
-                        TLRPC.Message msg;
-                        if (obj == null) {
-                            msg = MessageHelper.getInstance(currentAccount).getMessage(dialogIdFinal, msgId);
-                            if (msg != null) {
-                                obj = new MessageObject(currentAccount, msg, false, false);
-                            }
-                        }
-                        if (obj != null) {
-                            var prefs = new AyuSavePreferences(obj.messageOwner, currentAccount);
-                            prefs.setDialogId(dialogIdFinal);
-                            ayuMessagesController.onMessageDeleted(prefs);
-                        }
-                    }
-                    AndroidUtilities.runOnUIThread(() -> {
-                        getNotificationCenter().postNotificationName(AyuConstants.MESSAGES_DELETED_NOTIFICATION, dialogIdFinal, messagesCopy);
-                    });
-                });
-            } else if (messages != null && !messages.isEmpty() && (taskId != 0 || cacheOnly)) { // process TTL messages
-                final ArrayList<Integer> messagesCopy = new ArrayList<>(messages);
-                final long dialogIdFinal = dialogId;
-                getMessagesStorage().getStorageQueue().postRunnable(() -> {
-                    var invalidate = new ArrayList<Integer>();
-                    for (var msgId : messagesCopy) {
-                        if (AyuState.isDeletePermitted(dialogIdFinal, msgId)) {
-                            continue;
-                        }
-                        MessageObject obj = dialogMessagesByIds.get(msgId);
-                        TLRPC.Message msg = obj != null ? obj.messageOwner : MessageHelper.getInstance(currentAccount).getMessage(dialogIdFinal, msgId);
-                        if (msg != null) {
-                            if (msg.ttl > 0 || msg.ttl_period > 0) {
-                                invalidate.add(msgId);
-                                var prefs = new AyuSavePreferences(msg, currentAccount);
-                                prefs.setDialogId(dialogIdFinal);
-                                ayuMessagesController.onMessageDeleted(prefs);
-                            }
-                        }
-                    }
-                    AndroidUtilities.runOnUIThread(() -> {
-                        getNotificationCenter().postNotificationName(AyuConstants.MESSAGES_DELETED_NOTIFICATION, dialogIdFinal, invalidate);
-                    });
-                });
-            } else if ((messages != null && !messages.isEmpty())) { // process manual deletion of deleted messages
+            if (messages != null && !messages.isEmpty() && !DialogObject.isEncryptedDialog(dialogId)) { // process manual deletion of deleted messages
                 var userId = UserConfig.getInstance(currentAccount).clientUserId;
                 ArrayList<Integer> permittedForAyuDeletion = new ArrayList<>();
                 for (var msgId : messages) {
@@ -10262,7 +10214,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     protected void deleteDialog(long did, int first, int onlyHistory, int max_id, boolean revoke, TLRPC.InputPeer peer, long taskId) {
-        if (onlyHistory == 3 && NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+        if (onlyHistory == 3 && NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && SaveRules.maySaveFromDialog(currentAccount, did)) {
             return;
         }
         if (onlyHistory == 2) {
@@ -14747,7 +14699,7 @@ public class MessagesController extends BaseController implements NotificationCe
             getMessagesStorage().createTaskForMid(dialogId, mid, time, time, ttl, false);
         }
         if (inputChannel != null) {
-            TLRPC.TL_channels_readMessageContents req = new TLRPC.TL_channels_readMessageContents();
+            TLRPC.TL_channels_readMessageContents req = new GhostRequests.DisappearingChannelMediaOpened();
             req.channel = inputChannel;
             req.id.add(mid);
             getConnectionsManager().sendRequest(req, (response, error) -> {
@@ -14756,7 +14708,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
             });
         } else {
-            TLRPC.TL_messages_readMessageContents req = new TLRPC.TL_messages_readMessageContents();
+            TLRPC.TL_messages_readMessageContents req = new GhostRequests.DisappearingMediaOpened();
             req.id.add(mid);
             getConnectionsManager().sendRequest(req, (response, error) -> {
                 if (error == null) {
@@ -22899,7 +22851,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public String getRestrictionReason(ArrayList<TLRPC.RestrictionReason> reasons) {
-        if (reasons.isEmpty() || NekoConfig.ignoreContentRestrictions.Bool()) {
+        if (reasons.isEmpty()) {
             return null;
         }
         for (int a = 0, N = reasons.size(); a < N; a++) {

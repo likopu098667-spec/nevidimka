@@ -9,7 +9,6 @@
 
 package com.radolyn.ayugram.messages;
 
-import android.os.Environment;
 import android.text.TextUtils;
 
 import com.radolyn.ayugram.AyuConstants;
@@ -24,6 +23,7 @@ import com.radolyn.ayugram.database.entities.EditedMessage;
 import com.radolyn.ayugram.proprietary.AyuMessageUtils;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.Utilities;
@@ -34,11 +34,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 
+import app.nevidimka.SaveRules;
 import tw.nekomimi.nekogram.utils.FileUtil;
 
 public class AyuMessagesController {
     public static final String attachmentsSubfolder = "Saved Attachments";
-    public static final File attachmentsPath = new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), AyuConstants.APP_NAME), attachmentsSubfolder);
+    // private folder of the app: other apps cannot read it, and it is excluded from backups
+    public static final File attachmentsPath = new File(ApplicationLoader.applicationContext.getFilesDir(), attachmentsSubfolder);
     private static AyuMessagesController instance;
     private EditedMessageDao editedMessageDao;
     private DeletedMessageDao deletedMessageDao;
@@ -107,27 +109,21 @@ public class AyuMessagesController {
     public void onMessageEdited(AyuSavePreferences prefs, TLRPC.Message newMessage) {
         Utilities.globalQueue.postRunnable(() -> {
             try {
-                onMessageEditedInner(prefs, newMessage, false);
+                onMessageEditedInner(prefs, newMessage);
             } catch (Exception e) {
                 FileLog.e("onMessageEdited", e);
             }
         });
     }
 
-    public void onMessageEditedForce(AyuSavePreferences prefs) {
-        Utilities.globalQueue.postRunnable(() -> {
-            try {
-                onMessageEditedInner(prefs, prefs.getMessage(), true);
-            } catch (Exception e) {
-                FileLog.e("onMessageEditedForce", e);
-            }
-        });
-    }
-
-    private void onMessageEditedInner(AyuSavePreferences prefs, TLRPC.Message newMessage, boolean force) {
+    private void onMessageEditedInner(AyuSavePreferences prefs, TLRPC.Message newMessage) {
         var oldMessage = prefs.getMessage();
 
-        boolean sameMedia = isSameMedia(newMessage, force, oldMessage);
+        if (!SaveRules.maySaveEdit(prefs.getAccountId(), prefs.getDialogId(), oldMessage, newMessage)) {
+            return;
+        }
+
+        boolean sameMedia = isSameMedia(newMessage, oldMessage);
 
         if (sameMedia && TextUtils.equals(oldMessage.message, newMessage.message)) {
             return;
@@ -167,7 +163,7 @@ public class AyuMessagesController {
         AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(prefs.getAccountId()).postNotificationName(AyuConstants.MESSAGE_EDITED_NOTIFICATION, prefs.getDialogId(), prefs.getMessageId()));
     }
 
-    private static boolean isSameMedia(TLRPC.Message newMessage, boolean force, TLRPC.Message oldMessage) {
+    private static boolean isSameMedia(TLRPC.Message newMessage, TLRPC.Message oldMessage) {
         boolean sameMedia = oldMessage.media == newMessage.media ||
                 (oldMessage.media != null && newMessage.media != null && oldMessage.media.getClass() == newMessage.media.getClass());
         if (oldMessage.media instanceof TLRPC.TL_messageMediaPhoto && newMessage.media instanceof TLRPC.TL_messageMediaPhoto && oldMessage.media.photo != null && newMessage.media.photo != null) {
@@ -176,9 +172,6 @@ public class AyuMessagesController {
             sameMedia = oldMessage.media.document.id == newMessage.media.document.id;
         }
 
-        if (force) {
-            sameMedia = false;
-        }
         return sameMedia;
     }
 
@@ -202,6 +195,9 @@ public class AyuMessagesController {
     }
 
     private void onMessageDeletedInner(AyuSavePreferences prefs) {
+        if (!SaveRules.maySaveMessage(prefs.getAccountId(), prefs.getDialogId(), prefs.getMessage())) {
+            return;
+        }
         if (!AyuSavePreferences.saveDeletedMessageFor(prefs.getAccountId(), prefs.getDialogId(), prefs.getFromUserId())) {
             return;
         }
@@ -346,11 +342,12 @@ public class AyuMessagesController {
             return;
         }
 
+        var messages = getMessagesByIds(userId, dialogId, messageIds);
+
         deletedMessageDao.deleteMessages(userId, dialogId, messageIds);
         editedMessageDao.deleteByDialogIdAndMessageIds(dialogId, messageIds);
 
-        for (int messageId : messageIds) {
-            var msg = getMessage(userId, dialogId, messageId);
+        for (var msg : messages) {
             if (msg == null) {
                 continue;
             }

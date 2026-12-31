@@ -61,7 +61,6 @@ import java.util.concurrent.CountDownLatch;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 import xyz.nextalone.nagram.NaConfig;
-import com.google.firebase.crashlytics.FirebaseCrashlytics;
 
 import static android.os.Build.VERSION.SDK_INT;
 
@@ -96,11 +95,9 @@ public class ApplicationLoader extends Application {
     private static PushListenerController.IPushListenerServiceProvider pushProvider;
     private static IMapsProvider mapsProvider;
     private static ILocationServiceProvider locationServiceProvider;
-    private Thread.UncaughtExceptionHandler systemUncaughtExceptionHandler;
 
     @Override
     protected void attachBaseContext(Context base) {
-        systemUncaughtExceptionHandler = Thread.getDefaultUncaughtExceptionHandler();
         super.attachBaseContext(base);
         try {
             applicationContext = getApplicationContext();
@@ -121,11 +118,8 @@ public class ApplicationLoader extends Application {
 
     public static IMapsProvider getMapsProvider() {
         if (mapsProvider == null) {
-            if (NekoConfig.useOSMDroidMap.Bool())
-                mapsProvider = new OSMDroidMapsProvider();
-            else {
-                mapsProvider = new GoogleMapsProvider();
-            }
+            // Google Maps needs a key bound to the app, OpenStreetMap does not
+            mapsProvider = new OSMDroidMapsProvider();
         }
         return mapsProvider;
     }
@@ -276,7 +270,6 @@ public class ApplicationLoader extends Application {
         NekoConfig.init();
         NaConfig.init();
         SharedPrefsHelper.init(applicationContext);
-        FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(AndroidUtil.shouldEnableCrashlytics());
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) { //TODO improve account
             UserConfig.getInstance(a).loadConfig();
             MessagesController.getInstance(a);
@@ -320,7 +313,6 @@ public class ApplicationLoader extends Application {
         }
 
         super.onCreate();
-        installCrashReportFilter();
 
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("app start time = " + (startTime = SystemClock.elapsedRealtime()));
@@ -374,7 +366,7 @@ public class ApplicationLoader extends Application {
 
         applicationHandler = new Handler(applicationContext.getMainLooper());
 
-        org.osmdroid.config.Configuration.getInstance().setUserAgentValue("Telegram-FOSS ( NekoX ) " + BuildConfig.VERSION_NAME);
+        org.osmdroid.config.Configuration.getInstance().setUserAgentValue("Nevidimka " + BuildConfig.VERSION_NAME);
         org.osmdroid.config.Configuration.getInstance().setOsmdroidBasePath(new File(ApplicationLoader.applicationContext.getCacheDir(), "osmdroid"));
 
         LauncherIconController.tryFixLauncherIconIfNeeded();
@@ -395,7 +387,7 @@ public class ApplicationLoader extends Application {
         if (preferences.contains("pushService")) {
             enabled = preferences.getBoolean("pushService", true);
         } else {
-            enabled = MessagesController.getMainSettings(UserConfig.selectedAccount).getBoolean("keepAliveService", false);
+            enabled = MessagesController.getMainSettings(UserConfig.selectedAccount).getBoolean("keepAliveService", true);
             SharedPreferences.Editor editor = preferences.edit();
             editor.putBoolean("pushService", enabled);
             editor.putBoolean("pushConnection", enabled);
@@ -816,22 +808,5 @@ public class ApplicationLoader extends Application {
     }
     public File getDownloadedUpdateFile() {
         return null;
-    }
-
-    private void installCrashReportFilter() {
-        Thread.UncaughtExceptionHandler crashlyticsHandler = Thread.getDefaultUncaughtExceptionHandler();
-        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
-            if (AndroidUtil.shouldReportCrashToCrashlytics(error)) {
-                if (crashlyticsHandler != null) {
-                    crashlyticsHandler.uncaughtException(thread, error);
-                    return;
-                }
-            } else if (systemUncaughtExceptionHandler != null) {
-                systemUncaughtExceptionHandler.uncaughtException(thread, error);
-                return;
-            }
-            Process.killProcess(Process.myPid());
-            System.exit(10);
-        });
     }
 }

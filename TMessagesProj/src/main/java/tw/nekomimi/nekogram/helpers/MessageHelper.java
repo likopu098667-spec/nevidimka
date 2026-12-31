@@ -138,10 +138,6 @@ public class MessageHelper extends BaseController {
                 String fileName = f.getName();
                 if (!TextUtils.isEmpty(fileName)) {
                     File found = AyuMessageUtils.findExistingFileByBaseNameFast(fileName);
-                    if (found == null || !found.exists()) {
-                        fileName = "ttl_" + messageObject.getDialogId() + "_" + messageObject.getId() + "_" + fileName;
-                        found = AyuMessageUtils.findExistingFileByBaseNameFast(fileName);
-                    }
                     if (found != null && found.exists()) {
                         path = found.getAbsolutePath();
                     }
@@ -875,7 +871,7 @@ public class MessageHelper extends BaseController {
     }
 
     public boolean shouldKeepLocalMessageOnRestrictedEdit(TLRPC.Message oldMessage, TLRPC.Message newMessage) {
-        if (oldMessage == null || newMessage == null) {
+        if (oldMessage == null || newMessage == null || !NekoConfig.ignoreContentRestrictions.Bool()) {
             return false;
         }
         return (oldMessage.restriction_reason == null || oldMessage.restriction_reason.isEmpty()) &&
@@ -1422,6 +1418,9 @@ public class MessageHelper extends BaseController {
 
     private boolean canSendSingleMessageAsCopy(MessageObject messageObject) {
         if (messageObject == null || messageObject.messageOwner == null) {
+            return false;
+        }
+        if (messageObject.messageOwner.noforwards || getMessagesController().isPeerNoForwards(messageObject.getDialogId())) {
             return false;
         }
         if (messageObject.isPoll() || messageObject.isTodo() || messageObject.isLocation() || messageObject.isLiveLocation() || messageObject.isGame() || messageObject.isInvoice() || messageObject.isStoryMedia()) {

@@ -1,0 +1,105 @@
+name: Build
+
+# Produces an unsigned APK without API keys. They are added on the owner's computer,
+# see Tools/nevidimka/sign_apk.py. No secrets are used here.
+
+on:
+  workflow_dispatch:
+    inputs:
+      abi:
+        description: 'Processor type'
+        type: choice
+        default: arm64-v8a
+        options:
+          - arm64-v8a
+          - armeabi-v7a
+          - universal
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    env:
+      NATIVE_TARGET: arm64-v8a
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          submodules: recursive
+          persist-credentials: false
+      - name: Set up JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Set up Android SDK Tools
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "build-tools;36.0.0 ndk;27.2.12479018 platforms;android-37.0"
+      - name: Install Native Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends --yes nasm
+      - name: Configure Gradle
+        run: |
+          echo "sdk.dir=${ANDROID_HOME}" >> local.properties
+          sed -i '/^org\.gradle\.jvmargs=/d' gradle.properties
+          echo "org.gradle.jvmargs=-Xmx8G -XX:MaxMetaspaceSize=2G -XX:+UseParallelGC -Dfile.encoding=UTF-8" >> gradle.properties
+      - name: Run
+        run: ./gradlew TMessagesProj:testReleaseUnitTest --tests 'app.nevidimka.*'
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-report
+          path: TMessagesProj/build/test-results/testReleaseUnitTest/*.xml
+          if-no-files-found: warn
+
+  apk:
+    name: APK
+    runs-on: ubuntu-latest
+    env:
+      NATIVE_TARGET: ${{ inputs.abi }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          submodules: recursive
+          persist-credentials: false
+      - name: Set up JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Set up Android SDK Tools
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "build-tools;36.0.0 ndk;27.2.12479018 platforms;android-37.0"
+      - name: Install Native Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends --yes nasm
+      - name: Configure Gradle
+        run: |
+          echo "sdk.dir=${ANDROID_HOME}" >> local.properties
+          sed -i '/^org\.gradle\.jvmargs=/d' gradle.properties
+          echo "org.gradle.jvmargs=-Xmx8G -XX:MaxMetaspaceSize=2G -XX:+UseParallelGC -Dfile.encoding=UTF-8" >> gradle.properties
+      - name: Build
+        run: |
+          export BUILD_TIMESTAMP=$(date +%s)
+          ./gradlew TMessagesProj:assembleRelease
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: apk-${{ inputs.abi }}
+          path: TMessagesProj/build/outputs/apk/release/*.apk
+          if-no-files-found: error

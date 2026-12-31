@@ -213,9 +213,6 @@ public class BookmarksActivity extends NekoDelegateFragment {
                 MessageObject messageObject = null;
                 if (message != null) {
                     messageObject = new MessageObject(accountId, message, false, true);
-                    if (messageObject.messageOwner.media != null) {
-                        messageObject.messageOwner.media.ttl_seconds = 0;
-                    }
                 } else if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
                     DeletedMessageFull deleted = AyuMessagesController.getInstance().getMessage(userId, dialogId, messageId);
                     if (hasAyuDeletedContent(deleted)) {

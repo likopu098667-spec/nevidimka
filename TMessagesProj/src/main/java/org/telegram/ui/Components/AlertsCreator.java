@@ -8,6 +8,8 @@
 
 package org.telegram.ui.Components;
 
+import app.nevidimka.SaveRules;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.replaceTags;
 import static org.telegram.messenger.LocaleController.formatPluralString;
@@ -887,7 +889,7 @@ public class AlertsCreator {
         final AlertDialog[] dialog = new AlertDialog[1];
 
         final AlertDialog.Builder builder = new AlertDialog.Builder(context, resourcesProvider);
-        builder.setTitle(title == null ? LocaleController.getString(R.string.AppName) : title);
+        builder.setTitle(title == null ? LocaleController.getString(R.string.NagramX) : title);
         builder.setMessage(info);
 
         EditTextBoldCursor editText = new EditTextBoldCursor(context);
@@ -8180,7 +8182,7 @@ public class AlertsCreator {
 
         // --- AyuGram hook
         final boolean[] keepLocally = {false};
-        if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && (selectedMessage == null || !selectedMessage.isEphemeral())) {
+        if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && SaveRules.maySaveFromDialog(currentAccount, dialogId) && (selectedMessage == null || !selectedMessage.isEphemeral())) {
             if (ayuFrameLayout == null) {
                 ayuFrameLayout = new FrameLayout(activity);
                 builder.setView(ayuFrameLayout);

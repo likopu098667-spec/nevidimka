@@ -14,6 +14,8 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_account;
 import org.telegram.tgnet.tl.TL_stories;
 
+import app.nevidimka.GhostRequests;
+import app.nevidimka.policy.GhostPolicy;
 import tw.nekomimi.nekogram.NekoConfig;
 
 public class AyuGhostUtils {
@@ -79,7 +81,7 @@ public class AyuGhostUtils {
                 if (internal) FileLog.d("GhostMode: Read-after-send request completed.");
                 // Go offline after sending
                 if (NekoConfig.sendOfflinePacketAfterOnline.Bool() && !internal) {
-                    Utilities.globalQueue.postRunnable(() -> performStatusRequest(true), OFFLINE_DELAY_MS);
+                    scheduleOffline(UserConfig.selectedAccount);
                 }
             }
         });
@@ -131,65 +133,90 @@ public class AyuGhostUtils {
                 if (internal) FileLog.d("GhostMode: Read-after-send request completed.");
                 // Go offline after sending
                 if (NekoConfig.sendOfflinePacketAfterOnline.Bool() && !internal) {
-                    Utilities.globalQueue.postRunnable(() -> performStatusRequest(true), OFFLINE_DELAY_MS);
+                    scheduleOffline(UserConfig.selectedAccount);
                 }
             }
         });
     }
 
-    public static void performStatusRequest(Boolean offline) {
-        TL_account.updateStatus offlineRequest = new TL_account.updateStatus();
-        offlineRequest.offline = offline;
+    /** Tells the server the new status at once after the user has switched the mode. */
+    public static void announceStatus() {
+        if (NekoConfig.sendOnlinePackets.Bool()) {
+            performStatusRequest(UserConfig.selectedAccount, false);
+            return;
+        }
+        for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+            if (UserConfig.getInstance(account).isClientActivated()) {
+                performStatusRequest(account, true);
+            }
+        }
+    }
 
-        getConnectionsManager().sendRequest(offlineRequest, (response, error) -> FileLog.d("GhostMode: Status request completed."));
+    public static void scheduleOffline(int account) {
+        Utilities.globalQueue.postRunnable(() -> performStatusRequest(account, true), OFFLINE_DELAY_MS);
+    }
+
+    private static void performStatusRequest(int account, boolean offline) {
+        GhostRequests.GhostStatus request = new GhostRequests.GhostStatus();
+        request.offline = offline;
+
+        ConnectionsManager.getInstance(account).sendRequest(request, (response, error) -> FileLog.d("GhostMode: Status request completed."));
     }
 
     public static InterceptResult interceptRequest(TLObject object, RequestDelegate onCompleteOrig) {
         Long dialogId = extractDialogId(object);
         boolean readExcluded = dialogId != null && AyuGhostPreferences.getGhostModeReadExclusion(dialogId);
         boolean typingExcluded = dialogId != null && AyuGhostPreferences.getGhostModeTypingExclusion(dialogId);
+        boolean hideOnline = !NekoConfig.sendOnlinePackets.Bool();
+
+        // Regular status packets are not sent at all, so that "last seen" does not move by itself
+        if (object instanceof TL_account.updateStatus && !GhostPolicy.maySendStatus(hideOnline, object instanceof GhostRequests.GhostStatus)) {
+            sendFakeTrue(onCompleteOrig);
+            return InterceptResult.BLOCKED;
+        }
 
         // Block typing if disabled
         if (!NekoConfig.sendUploadProgress.Bool() && (object instanceof TLRPC.TL_messages_setTyping || object instanceof TLRPC.TL_messages_setEncryptedTyping)) {
             if (!typingExcluded) {
                 FileLog.d("GhostMode: Blocking typing status request.");
-                return InterceptResult.Blocked(onCompleteOrig);
+                sendFakeTrue(onCompleteOrig);
+                return InterceptResult.BLOCKED;
             }
         }
 
         // Block read receipts if disabled
-        if (!NekoConfig.sendReadMessagePackets.Bool() && (isReadMessageRequest(object))) {
-            if (!AyuState.getAllowReadPacket() && !readExcluded) {
+        if (!NekoConfig.sendReadMessagePackets.Bool() && isReadMessageRequest(object)) {
+            boolean disappearingMedia = GhostRequests.isDisappearingMediaOpened(object);
+            boolean allowedOnce = !disappearingMedia && AyuState.getAllowReadPacket();
+            if (GhostPolicy.mustHideRead(true, allowedOnce, readExcluded, disappearingMedia)) {
                 FileLog.d("GhostMode: Blocking read status request and sending fake response.");
                 sendFakeReadResponse(onCompleteOrig);
-                return InterceptResult.Blocked(onCompleteOrig);
+                return InterceptResult.BLOCKED;
             }
         }
         if (!NekoConfig.sendReadStoriesPackets.Bool() && isReadStoriesRequest(object)) {
             if (!readExcluded) {
                 FileLog.d("GhostMode: Blocking story read request.");
-                return InterceptResult.Blocked(onCompleteOrig);
+                return InterceptResult.BLOCKED;
             }
-        }
-
-        // Force offline if online status sending disabled
-        if (!NekoConfig.sendOnlinePackets.Bool() && object instanceof TL_account.updateStatus updateStatus) {
-            FileLog.d("GhostMode: Forcing offline status in updateStatus request.");
-            updateStatus.offline = true;
         }
 
         // Handle Mark read after sending
         handleReadAfterSend(object);
 
-        // Go offline after sending
-        RequestDelegate effectiveOnComplete = handleOfflineAfterSend(object, onCompleteOrig);
-
-        return InterceptResult.Proceed(effectiveOnComplete);
+        // Go offline after the user did something
+        boolean goOffline = GhostPolicy.mustGoOfflineAfter(
+                hideOnline,
+                NekoConfig.sendOfflinePacketAfterOnline.Bool(),
+                typingExcluded,
+                GhostRequests.actionOf(object)
+        );
+        return goOffline ? InterceptResult.PROCEED_THEN_OFFLINE : InterceptResult.PROCEED;
     }
 
     private static void handleReadAfterSend(TLObject object) {
         if (NekoConfig.markReadAfterSend.Bool() && !NekoConfig.sendReadMessagePackets.Bool()) {
-            TLRPC.InputPeer peer = extractPeerFromSendObject(object);
+            TLRPC.InputPeer peer = GhostRequests.actionOf(object) == GhostPolicy.Action.SEND_MESSAGE ? GhostRequests.peerOf(object) : null;
 
             if (peer != null) {
                 var dialogId = AyuGhostUtils.getDialogId(peer);
@@ -205,26 +232,6 @@ public class AyuGhostUtils {
         }
     }
 
-    private static RequestDelegate handleOfflineAfterSend(TLObject object, RequestDelegate onCompleteOrig) {
-        if (NekoConfig.sendOfflinePacketAfterOnline.Bool() && isMessageSendRequest(object)) {
-            TLRPC.InputPeer peer = extractPeerFromSendObject(object);
-            if (peer != null && AyuGhostPreferences.getGhostModeTypingExclusion(getDialogId(peer))) {
-                return onCompleteOrig;
-            }
-            FileLog.d("GhostMode: Wrapping callback for offline-after-send.");
-
-            return (response, error) -> {
-                if (onCompleteOrig != null) {
-                    Utilities.stageQueue.postRunnable(() -> onCompleteOrig.run(response, error));
-                }
-
-                FileLog.d("GhostMode: Scheduling delayed offline status update.");
-                Utilities.globalQueue.postRunnable(() -> performStatusRequest(true), OFFLINE_DELAY_MS);
-            };
-        }
-        return onCompleteOrig;
-    }
-
     private static Long extractDialogId(TLObject object) {
         if (object instanceof TLRPC.TL_messages_setTyping obj) {
             return getDialogId(obj.peer);
@@ -235,12 +242,6 @@ public class AyuGhostUtils {
         } else if (object instanceof TLRPC.TL_messages_readEncryptedHistory obj) {
             return getDialogId(obj.peer);
         } else if (object instanceof TLRPC.TL_messages_readDiscussion obj) {
-            return getDialogId(obj.peer);
-        } else if (object instanceof TLRPC.TL_messages_sendMessage obj) {
-            return getDialogId(obj.peer);
-        } else if (object instanceof TLRPC.TL_messages_sendMedia obj) {
-            return getDialogId(obj.peer);
-        } else if (object instanceof TLRPC.TL_messages_sendMultiMedia obj) {
             return getDialogId(obj.peer);
         } else if (object instanceof TL_stories.TL_stories_readStories obj) {
             return getDialogId(obj.peer);
@@ -253,7 +254,21 @@ public class AyuGhostUtils {
         } else if (object instanceof TLRPC.TL_messages_getMessagesViews obj) {
             return getDialogId(obj.peer);
         }
-        return null;
+        TLRPC.InputPeer actionPeer = GhostRequests.peerOf(object);
+        return actionPeer != null ? getDialogId(actionPeer) : null;
+    }
+
+    private static void sendFakeTrue(RequestDelegate onCompleteOrig) {
+        if (onCompleteOrig == null) {
+            return;
+        }
+        Utilities.stageQueue.postRunnable(() -> {
+            try {
+                onCompleteOrig.run(new TLRPC.TL_boolTrue(), null);
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        });
     }
 
     private static void sendFakeReadResponse(RequestDelegate onCompleteOrig) {
@@ -271,17 +286,6 @@ public class AyuGhostUtils {
         });
     }
 
-    private static TLRPC.InputPeer extractPeerFromSendObject(TLObject object) {
-        if (object instanceof TLRPC.TL_messages_sendMessage) {
-            return ((TLRPC.TL_messages_sendMessage) object).peer;
-        } else if (object instanceof TLRPC.TL_messages_sendMedia) {
-            return ((TLRPC.TL_messages_sendMedia) object).peer;
-        } else if (object instanceof TLRPC.TL_messages_sendMultiMedia) {
-            return ((TLRPC.TL_messages_sendMultiMedia) object).peer;
-        }
-        return null;
-    }
-
     private static boolean isReadMessageRequest(TLObject object) {
         return object instanceof TLRPC.TL_messages_readHistory ||
                 object instanceof TLRPC.TL_messages_readEncryptedHistory ||
@@ -297,20 +301,13 @@ public class AyuGhostUtils {
                 object instanceof TL_stories.TL_stories_incrementStoryViews;
     }
 
-    private static boolean isMessageSendRequest(TLObject object) {
-        return object instanceof TLRPC.TL_messages_sendMessage ||
-                object instanceof TLRPC.TL_messages_sendMedia ||
-                object instanceof TLRPC.TL_messages_sendMultiMedia;
+    /**
+     * @param blockRequest   the request must not reach the server
+     * @param goOfflineAfter an "offline" packet has to follow the answer to this request
+     */
+    public record InterceptResult(boolean blockRequest, boolean goOfflineAfter) {
+        static final InterceptResult BLOCKED = new InterceptResult(true, false);
+        static final InterceptResult PROCEED = new InterceptResult(false, false);
+        static final InterceptResult PROCEED_THEN_OFFLINE = new InterceptResult(false, true);
     }
-
-    public record InterceptResult(boolean blockRequest, RequestDelegate effectiveOnComplete) {
-
-        public static InterceptResult Blocked(RequestDelegate originalOnComplete) {
-                return new InterceptResult(true, originalOnComplete);
-            }
-
-            public static InterceptResult Proceed(RequestDelegate effectiveOnComplete) {
-                return new InterceptResult(false, effectiveOnComplete);
-            }
-        }
 }

@@ -21,6 +21,8 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.TLRPC.MessageReplyHeader;
 
+import app.nevidimka.SaveRules;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -33,6 +35,9 @@ public abstract class AyuHistoryHook {
         MessagesStorage storage = MessagesStorage.getInstance(currentAccount);
         MessagesController messagesController = MessagesController.getInstance(currentAccount);
         storage.getStorageQueue().postRunnable(() -> {
+            if (!SaveRules.maySaveFromDialog(currentAccount, dialogId)) {
+                return;
+            }
             long clientUserId = UserConfig.getInstance(currentAccount).clientUserId;
             AyuMessagesController ayuController = AyuMessagesController.getInstance();
             LongSparseArray<TLRPC.TL_message> messagesById = new LongSparseArray<>();

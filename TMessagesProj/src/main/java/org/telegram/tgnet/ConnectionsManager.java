@@ -415,7 +415,8 @@ public class ConnectionsManager extends BaseController {
             FileLog.d("GhostMode: Request " + object.getClass().getSimpleName() + " blocked by handler.");
             return;
         }
-        final var onComplete = interceptResult.effectiveOnComplete();
+        final RequestDelegate onComplete = onCompleteOrig;
+        final boolean goOfflineAfter = interceptResult.goOfflineAfter();
         // --- Ghost Mode ---
 
         try {
@@ -493,6 +494,9 @@ public class ConnectionsManager extends BaseController {
                         }
                         if (finalResponse != null) {
                             finalResponse.freeResources();
+                        }
+                        if (goOfflineAfter) {
+                            AyuGhostUtils.scheduleOffline(currentAccount);
                         }
                     });
                 } catch (Exception e) {

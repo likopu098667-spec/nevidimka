@@ -4805,14 +4805,6 @@ public class MessagesStorage extends BaseController {
                             if (!addFilesToDelete(message, filesToDelete, idsToDelete, namesToDelete, true)) {
                                 continue;
                             } else {
-                                // --- AyuGram hook
-                                if (NaConfig.INSTANCE.getEnableSaveEditsHistory().Bool()) {
-                                    var prefs = new AyuSavePreferences(message, currentAccount);
-                                    prefs.setDialogId(dialogId);
-                                    AyuMessagesController.getInstance().onMessageEditedForce(prefs);
-                                }
-                                // --- AyuGram hook
-
                                 if (message.media.document != null) {
                                     message.media.document = new TLRPC.TL_documentEmpty();
                                 } else if (message.media.photo != null) {
@@ -14533,32 +14525,9 @@ public class MessagesStorage extends BaseController {
                 cursor.dispose();
                 cursor = null;
                 if (!dialogs.isEmpty()) {
-                    // save deleted messages from encrypted chats
-                    if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
-                        var ayuMessagesController = AyuMessagesController.getInstance();
-                        for (int a = 0, N = dialogs.size(); a < N; a++) {
-                            long dialogId = dialogs.keyAt(a);
-                            ArrayList<Integer> mids = dialogs.valueAt(a);
-                            for (int msgId : mids) {
-                                TLRPC.Message msg = getMessageInternalSync(dialogId, msgId);
-                                if (msg != null) {
-                                    msg.dialog_id = dialogId;
-                                    var prefs = new AyuSavePreferences(msg, currentAccount);
-                                    prefs.setDialogId(dialogId);
-                                    ayuMessagesController.onMessageDeleted(prefs, true);
-                                }
-                            }
-                        }
-                    }
                     for (int a = 0, N = dialogs.size(); a < N; a++) {
                         long dialogId = dialogs.keyAt(a);
                         ArrayList<Integer> mids = dialogs.valueAt(a);
-                        // notify about deleted messages
-                        if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
-                            final long dialogIdFinal = dialogId;
-                            final ArrayList<Integer> midsFinal = new ArrayList<>(mids);
-                            AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(AyuConstants.MESSAGES_DELETED_NOTIFICATION, dialogIdFinal, midsFinal));
-                        }
                         AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted, mids, 0L, false));
                         updateDialogsWithReadMessagesInternal(mids, null, null, null, null);
                         markMessagesAsDeletedInternal(dialogId, mids, true, 0, 0);

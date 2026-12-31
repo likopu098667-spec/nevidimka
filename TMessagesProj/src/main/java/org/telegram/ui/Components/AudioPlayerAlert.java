@@ -2996,10 +2996,6 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             o.addIf(!noforwards, R.drawable.msg_stories_save, getString(R.string.AudioSaveTo), () -> o.openSwipeback(o2));
             if (!noforwards && o.getLast() != null)
                 o.getLast().setRightIcon(R.drawable.msg_arrowright);
-            o.addIf(noforwards, R.drawable.menu_download_round, getString(R.string.AudioSaveToMusicFolder), () -> {
-                o.dismiss();
-                saveToMusic(messageObject);
-            });
             o.addGap();
         }
 
@@ -3007,7 +3003,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             o.dismiss();
             onSubItemClick(1);
         });
-        o.add(R.drawable.msg_shareout, getString(R.string.ShareFile), () -> {
+        o.addIf(!noforwards, R.drawable.msg_shareout, getString(R.string.ShareFile), () -> {
             o.dismiss();
             onSubItemClick(2);
         });
@@ -3223,7 +3219,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 parentActivity.startActivityForResult(Intent.createChooser(intent, LocaleController.getString(R.string.ShareFile)), 500);
             } else {
                 AlertDialog.Builder builder = new AlertDialog.Builder(parentActivity);
-                builder.setTitle(LocaleController.getString(R.string.AppName));
+                builder.setTitle(LocaleController.getString(R.string.NagramX));
                 builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
                 builder.setMessage(LocaleController.getString(R.string.PleaseDownload));
                 builder.show();

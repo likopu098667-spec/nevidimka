@@ -74,7 +74,7 @@ public class FlagSecureReason {
     }
 
     public static boolean isSecuredNow(Window window) {
-        return false/*currentSecureReasons != null && currentSecureReasons.get(window) != null*/;
+        return currentSecureReasons != null && currentSecureReasons.get(window) != null;
     }
 
     public interface FlagSecureCondition {

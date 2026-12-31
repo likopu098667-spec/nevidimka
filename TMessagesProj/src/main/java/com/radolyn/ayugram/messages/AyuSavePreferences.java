@@ -19,6 +19,8 @@ import org.telegram.tgnet.TLRPC;
 
 import tw.nekomimi.nekogram.NekoConfig;
 
+import app.nevidimka.SaveRules;
+
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -68,6 +70,9 @@ public class AyuSavePreferences {
     }
 
     public static boolean saveDeletedMessageFor(int accountId, long dialogId, MessageObject messageObject) {
+        if (messageObject != null && messageObject.messageOwner != null && !SaveRules.maySaveMessage(accountId, dialogId, messageObject.messageOwner)) {
+            return false;
+        }
         if (messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.from_id != null) {
             return saveDeletedMessageFor(accountId, dialogId, messageObject.messageOwner.from_id.user_id);
         }

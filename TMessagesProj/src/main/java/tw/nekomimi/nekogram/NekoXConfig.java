@@ -13,7 +13,6 @@ import android.widget.EditText;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
-import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.PushListenerController;
@@ -26,6 +25,7 @@ import org.telegram.ui.LaunchActivity;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import app.nevidimka.ApiKeys;
 import kotlin.Unit;
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
 import tw.nekomimi.nekogram.ui.BottomBuilder;
@@ -47,11 +47,11 @@ public class NekoXConfig {
     public static String customAppHash = preferences.getString("custom_app_hash", "");
 
     public static int currentAppId() {
-        return customApi == API_TYPE_CUSTOM ? customAppId : BuildConfig.APP_ID;
+        return customApi == API_TYPE_CUSTOM ? customAppId : ApiKeys.id();
     }
 
     public static String currentAppHash() {
-        return customApi == API_TYPE_CUSTOM ? customAppHash : BuildConfig.APP_HASH;
+        return customApi == API_TYPE_CUSTOM ? customAppHash : ApiKeys.hash();
     }
 
     public static void saveCustomApi() {
@@ -152,7 +152,7 @@ public class NekoXConfig {
                 boolean isAppHashEmpty = appHashStr.isEmpty();
 
                 if (isAppIdEmpty && isAppHashEmpty) {
-                    AndroidUtil.setPushService(true);
+                    AndroidUtil.setPushService(false);
                     PushListenerController.reconcilePushRegistration();
                     resetCustomApi();
                     saveCustomApiAndRestart(context);
@@ -185,7 +185,7 @@ public class NekoXConfig {
 
                 AndroidUtil.setPushService(false);
             } else {
-                AndroidUtil.setPushService(true);
+                AndroidUtil.setPushService(false);
                 resetCustomApi();
             }
 

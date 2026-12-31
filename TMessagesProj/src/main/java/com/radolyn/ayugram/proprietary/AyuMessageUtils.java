@@ -601,28 +601,6 @@ public abstract class AyuMessageUtils {
             return success ? new File(target.getAbsolutePath()) : new File("/");
         }
 
-        File directory = FileLoader.getDirectory(4);
-        File encryptedFile = new File(directory, source.getName() + ".enc");
-        if (encryptedFile.exists()) {
-            File internalCacheDir = FileLoader.getInternalCacheDir();
-            File keyFile = new File(internalCacheDir, encryptedFile.getName() + ".key");
-            FileLog.d("Found encrypted file, checking for key: " + keyFile.getAbsolutePath() + " exists=" + keyFile.exists());
-            if (keyFile.exists()) {
-                try (EncryptedFileInputStream inputStream = new EncryptedFileInputStream(encryptedFile, keyFile); FileOutputStream outputStream = new FileOutputStream(target)) {
-                    byte[] buffer = new byte[4 * 1024];
-                    int read;
-                    while ((read = inputStream.read(buffer)) != -1) {
-                        outputStream.write(buffer, 0, read);
-                    }
-                    FileLog.d("Successfully decrypted and saved media to " + target.getAbsolutePath());
-                    return target;
-                } catch (Exception e) {
-                    FileLog.e("encrypted media copy failed", e);
-                    return new File("/");
-                }
-            }
-        }
-
         FileLog.d("Media file not found at " + source.getAbsolutePath() + ", will save metadata only");
         return new File("/");
     }
@@ -709,66 +687,6 @@ public abstract class AyuMessageUtils {
             }
         }
         return false;
-    }
-
-    public static File decryptAndSaveMedia(String fileName, File encryptedFile, MessageObject messageObject) {
-        if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
-            return null;
-        }
-        File AttachmentsDir = AyuMessagesController.attachmentsPath;
-        if (!AttachmentsDir.exists() && !AttachmentsDir.mkdirs()) {
-            return null;
-        }
-        if (TextUtils.isEmpty(fileName)) {
-            if (encryptedFile == null || !encryptedFile.exists()) {
-                return null;
-            }
-            fileName = encryptedFile.getName();
-            if (fileName.endsWith(".enc")) {
-                fileName = fileName.substring(0, fileName.length() - 4);
-            }
-        }
-        long dialogId = messageObject != null ? messageObject.getDialogId() : 0;
-        int messageId = messageObject != null ? messageObject.getId() : 0;
-        String outputFileName = "ttl_" + dialogId + "_" + messageId + "_" + fileName;
-        File outputFile = new File(AyuMessagesController.attachmentsPath, outputFileName);
-        // check if already exists
-        if (outputFile.exists() && outputFile.length() > 0) {
-            FileLog.d("Decrypted file already exists: " + outputFile.getAbsolutePath());
-            return outputFile;
-        }
-        if (messageObject != null) {
-            long userId = UserConfig.getInstance(messageObject.currentAccount).getClientUserId();
-            String savedMediaPath = AyuMessagesController.getInstance().getMediaPath(userId, dialogId, messageId);
-            if (!TextUtils.isEmpty(savedMediaPath)) {
-                File savedMedia = new File(savedMediaPath);
-                if (savedMedia.exists() && savedMedia.length() > 0) {
-                    FileLog.d("Using saved media: " + savedMedia.getAbsolutePath());
-                    return savedMedia;
-                }
-            }
-        }
-        // decrypt and save
-        File keyFile = new File(FileLoader.getInternalCacheDir(), encryptedFile.getName() + ".key");
-        if (!keyFile.exists()) {
-            FileLog.d("Key file not found: " + keyFile.getAbsolutePath());
-            return null;
-        }
-        try (EncryptedFileInputStream inputStream = new EncryptedFileInputStream(encryptedFile, keyFile); FileOutputStream outputStream = new FileOutputStream(outputFile)) {
-            byte[] readBuffer = new byte[8 * 1024];
-            int bytesRead;
-            while ((bytesRead = inputStream.read(readBuffer)) != -1) {
-                outputStream.write(readBuffer, 0, bytesRead);
-            }
-            FileLog.d("Successfully decrypted and saved media to: " + outputFile.getAbsolutePath());
-            return outputFile;
-        } catch (Exception e) {
-            FileLog.e("Failed to decrypt and save media", e);
-            if (outputFile.exists() && !outputFile.delete()) {
-                outputFile.deleteOnExit();
-            }
-            return null;
-        }
     }
 
     public static File findExistingFileByBaseNameFast(String baseName) {

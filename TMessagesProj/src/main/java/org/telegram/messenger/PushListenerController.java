@@ -1699,11 +1699,6 @@ public class PushListenerController {
         if (instance != null)
             return instance;
         switch (NaConfig.INSTANCE.getPushServiceType().Int()) {
-            case 1:
-            case 3: {
-                instance = new GooglePushListenerServiceProvider();
-                break;
-            }
             case 2: {
                 instance = new UnifiedPushListenerServiceProvider();
                 break;

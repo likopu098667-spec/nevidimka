@@ -1,5 +1,7 @@
 package tw.nekomimi.nekogram.settings;
 
+import com.radolyn.ayugram.utils.AyuGhostUtils;
+
 import static org.telegram.messenger.LocaleController.getString;
 import static org.telegram.ui.LaunchActivity.getLastFragment;
 
@@ -128,6 +130,7 @@ public class GhostModeActivity extends BaseNekoSettingsActivity {
         } else if (position == sendOnlinePacketsRow) {
             if (!view.isEnabled()) return;
             NekoConfig.sendOnlinePackets.toggleConfigBool();
+            AyuGhostUtils.announceStatus();
             ((CheckBoxCell) view).setChecked(NekoConfig.sendOnlinePackets.Bool(), true);
             updateGhostViews();
         } else if (position == sendUploadProgressRow) {
