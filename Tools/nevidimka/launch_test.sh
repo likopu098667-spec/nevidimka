@@ -10,7 +10,7 @@ package=app.nevidimka.client
 mkdir -p "$report"
 failed=0
 
-adb wait-for-device
+timeout 120 adb wait-for-device || { echo 'The emulator did not start'; exit 1; }
 for _ in $(seq 1 120); do
   [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
   sleep 2
@@ -23,7 +23,7 @@ adb shell input keyevent 82
 
 installed=0
 for _ in 1 2 3; do
-  adb install -r "$apk" && installed=1 && break
+  timeout 90 adb install -r "$apk" && installed=1 && break
   sleep 10
 done
 [ "$installed" = 1 ] || { echo "The APK was not installed"; exit 1; }

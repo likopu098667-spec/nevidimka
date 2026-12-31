@@ -18,7 +18,9 @@ jobs:
   launch:
     name: Android API ${{ matrix.api }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    env:
+      ANDROID_AVD_HOME: /home/runner/avd
     strategy:
       fail-fast: false
       matrix:
@@ -55,12 +57,15 @@ jobs:
           image="system-images;android-$API;google_apis;x86_64"
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager --install "$image" emulator platform-tools > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n test -k "$image" -d pixel_5
           nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
+          sleep 15
+          pgrep -f 'avd test' > /dev/null || { cat emulator.log; exit 1; }
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Start the app
-        run: timeout 900 bash Tools/nevidimka/launch_test.sh signed.apk report
+        run: timeout 480 bash Tools/nevidimka/launch_test.sh signed.apk report
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v7
