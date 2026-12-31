@@ -30,9 +30,16 @@ done
 
 read -r width height < <(adb shell wm size | tr -d '\r' | sed -nE 's/.*: ([0-9]+)x([0-9]+).*/\1 \2/p' | tail -n 1)
 
+# no command may wait forever for an emulator that has stopped
+adb() { timeout 60 adb "$@"; }
+
 # check NAME: saves the log and the screen, fails if the app is not running or has crashed
 check() {
   local log="$report/logcat-$1.txt" pid
+  if [ "$(adb get-state 2> /dev/null)" != device ]; then
+    echo "::error::$1: the emulator itself has stopped"
+    exit 1
+  fi
   adb logcat -d -v threadtime > "$log"
   adb exec-out screencap -p > "$report/screen-$1.png"
   pid="$(adb shell pidof "$package" | tr -d '\r')"
@@ -99,6 +106,9 @@ adb shell am force-stop "$package"
 timeout 60 adb root
 sleep 5
 timeout 60 adb wait-for-device
+# without this newer emulators are online again, and the server ends the made-up session
+adb shell cmd connectivity airplane-mode enable
+sleep 3
 for permission in POST_NOTIFICATIONS READ_CONTACTS WRITE_CONTACTS GET_ACCOUNTS READ_PHONE_STATE READ_CALL_LOG; do
   adb shell pm grant "$package" "android.permission.$permission" > /dev/null 2>&1
 done
@@ -158,6 +168,7 @@ adb shell input swipe $((width / 2)) $((height * 8 / 10)) $((width / 2)) $((heig
 sleep 2
 check 18-settings-end
 ui texts > "$report/texts-settings-end.txt"
+must 'the version line' ui expect 'Невидимка 12'
 must 'the end of the settings' ui expect 'Language'
 must 'the end of the settings' ui absent 'Premium' 'Stars' 'My TON' 'Business' 'Send a Gift' 'Chat Folders'
 adb shell input keyevent BACK
@@ -174,12 +185,6 @@ for _ in 1 2; do
   adb shell input swipe $((width / 10)) $((height / 2)) $((width * 8 / 10)) $((height / 2)) 200
   sleep 2
 done
-adb shell input tap $((width / 2)) $((height * 30 / 100))
-sleep 5
-check 19-chat
-ui texts > "$report/texts-chat.txt"
-adb shell input keyevent BACK
-sleep 3
 adb shell input swipe $((width / 2)) $((height * 30 / 100)) $((width / 2)) $((height * 30 / 100)) 900
 sleep 2
 check 20-selected-chat
@@ -201,6 +206,25 @@ if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then
   adb shell cmd locale set-app-locales "$package" --user 0 --locales ru-RU
   sleep 4
   check 23-russian-chats
+fi
+
+# a chat comes last: the language detection of the app runs a neural network there, and the ARM translation
+# of the Android 12 emulator does not know one of its instructions (there is no translation on a phone)
+adb shell cmd uimode night no
+sleep 3
+adb shell input tap $((width / 2)) $((height * 30 / 100))
+sleep 6
+if adb logcat -d | grep -q 'ndk_translation.*CHECK failed'; then
+  echo "25-chat: not checked, the ARM translation of this emulator has failed"
+else
+  check 25-chat
+  ui texts > "$report/texts-chat.txt"
+  adb shell input keyevent BACK
+  sleep 3
+  check 26-back-from-chat
+fi
+
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then
   adb shell pm clear "$package" > /dev/null
   adb shell cmd locale set-app-locales "$package" --user 0 --locales ru-RU
   launch
