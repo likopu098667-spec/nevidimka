@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   launch:
-    name: Android API ${{ matrix.api }}
+    name: Android API ${{ matrix.api }} ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -25,6 +25,7 @@ jobs:
       fail-fast: false
       matrix:
         api: [31, 34, 36]
+        part: [screens, chat]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -65,12 +66,18 @@ jobs:
           pgrep -f 'avd test' > /dev/null || { cat emulator.log; exit 1; }
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Start the app
-        run: timeout 900 bash Tools/nevidimka/launch_test.sh signed.apk report
+        run: timeout 900 bash Tools/nevidimka/launch_test.sh signed.apk report ${{ matrix.part }}
+      - name: Why the emulator stopped
+        if: failure()
+        run: |
+          free -m
+          sudo dmesg | tail -n 15
+          tail -n 30 emulator.log
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: launch-api${{ matrix.api }}
+          name: launch-api${{ matrix.api }}-${{ matrix.part }}
           path: |
             report
             emulator.log

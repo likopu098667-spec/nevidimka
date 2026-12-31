@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # Installs the APK on the running emulator, starts it several times and fails if the app crashes.
-#   launch_test.sh signed.apk report-dir
+#   launch_test.sh signed.apk report-dir [screens|chat]
+# "screens" is the start of the app, its menu and settings, "chat" is a chat, the search and the Russian texts:
+# the emulators on GitHub often stop by themselves in one long test.
 # The emulator is offline, so the made-up API keys of the test never reach Telegram.
 set -uo pipefail
 
 apk="$1"
 report="$2"
+part="${3:-screens}"
 package=app.nevidimka.client
 mkdir -p "$report"
 failed=0
@@ -64,6 +67,7 @@ launch
 sleep 25
 check 1-first-start
 
+if [ "$part" = screens ]; then
 for page in 2 3 4 5 6; do
   adb shell input swipe $((width * 8 / 10)) $((height / 2)) $((width / 10)) $((height / 2)) 250
   sleep 1
@@ -88,6 +92,7 @@ check 5-second-start
 adb shell input tap $((width / 2)) $((height * ${START_BUTTON_PERCENT:-85} / 100))
 sleep 6
 check 6-login-screen
+fi
 
 # --- the screens after the login, with a made-up account and made-up chats
 here="$(dirname "$0")"
@@ -130,6 +135,7 @@ adb logcat -c
 launch
 sleep 15
 check 10-groups
+if [ "$part" = screens ]; then
 for name in 11-private 12-channels 13-bots; do
   adb shell input swipe $((width * 8 / 10)) $((height / 2)) $((width / 10)) $((height / 2)) 200
   sleep 3
@@ -181,10 +187,9 @@ sleep 3
 check 18-contacts
 adb shell input keyevent BACK
 sleep 3
-for _ in 1 2; do
-  adb shell input swipe $((width / 10)) $((height / 2)) $((width * 8 / 10)) $((height / 2)) 200
-  sleep 2
-done
+exit "$failed"
+fi
+
 adb shell input swipe $((width / 2)) $((height * 30 / 100)) $((width / 2)) $((height * 30 / 100)) 900
 sleep 2
 check 20-selected-chat
@@ -200,6 +205,7 @@ sleep 2
 adb shell cmd uimode night yes
 sleep 4
 check 22-dark-chats
+
 # the same in Russian (the language of one app can be set since Android 13)
 if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then
   adb shell cmd uimode night no
