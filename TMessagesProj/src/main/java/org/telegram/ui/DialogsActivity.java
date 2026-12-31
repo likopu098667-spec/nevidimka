@@ -9377,6 +9377,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
         final boolean old = hasOldHeader();
         actionBar.setTitleColor(old ? 0xffffffff : getThemedColor(Theme.key_telegram_color_dialogsLogo));
+        actionBar.setOverlaySubtitleColor(old ? 0xffffffff : 0);
         final int icon = getThemedColor(Theme.key_actionBarDefaultIcon);
         actionBar.setItemsColor(old ? ColorUtils.blendARGB(0xffffffff, icon, searchAnimationProgress) : icon, false);
         actionBar.setItemsBackgroundColor(old ? 0xff406d94 : getThemedColor(Theme.key_actionBarDefaultSelector), false);

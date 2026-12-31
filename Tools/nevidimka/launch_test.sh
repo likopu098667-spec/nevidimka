@@ -82,17 +82,6 @@ adb shell input tap $((width / 2)) $((height * ${START_BUTTON_PERCENT:-85} / 100
 sleep 6
 check 6-login-screen
 
-# the first screen in Russian (the language of one app can be set since Android 13)
-if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then
-  adb shell am force-stop "$package"
-  adb shell cmd locale set-app-locales "$package" --user 0 --locales ru-RU
-  launch
-  sleep 6
-  check 7-first-start-russian
-  adb shell cmd locale set-app-locales "$package" --user 0 --locales en-US
-  sleep 2
-fi
-
 # --- the screens after the login, with a made-up account and made-up chats
 here="$(dirname "$0")"
 data="/data/data/$package"
@@ -152,10 +141,16 @@ must 'opening the ghost mode' ui tap 'Ghost Mode'
 sleep 3
 check 16-ghost-mode
 ui texts > "$report/texts-ghost.txt"
+adb shell input tap $((width * 94 / 100)) $((height * 22 / 100))
+sleep 2
+check 16-ghost-mode-on
+must 'the switch of the ghost mode' ui expect '5/5'
 adb shell input keyevent BACK
 sleep 2
 must 'opening the archive' ui tap 'Archived Chats'
 sleep 3
+must 'closing the hint of the archive' ui tap 'Got it'
+sleep 2
 check 17-archive
 adb shell input keyevent BACK
 sleep 2
@@ -163,13 +158,26 @@ adb shell input swipe $((width / 2)) $((height * 8 / 10)) $((width / 2)) $((heig
 sleep 2
 check 18-settings-end
 ui texts > "$report/texts-settings-end.txt"
+must 'the end of the settings' ui expect 'Language'
 must 'the end of the settings' ui absent 'Premium' 'Stars' 'My TON' 'Business' 'Send a Gift' 'Chat Folders'
 adb shell input keyevent BACK
 sleep 3
 
+must 'opening the menu again' ui tap 'More options'
+sleep 2
+must 'opening the contacts' ui tap 'Contacts'
+sleep 3
+check 18-contacts
+adb shell input keyevent BACK
+sleep 3
+for _ in 1 2; do
+  adb shell input swipe $((width / 10)) $((height / 2)) $((width * 8 / 10)) $((height / 2)) 200
+  sleep 2
+done
 adb shell input tap $((width / 2)) $((height * 30 / 100))
 sleep 5
 check 19-chat
+ui texts > "$report/texts-chat.txt"
 adb shell input keyevent BACK
 sleep 3
 adb shell input swipe $((width / 2)) $((height * 30 / 100)) $((width / 2)) $((height * 30 / 100)) 900
@@ -187,4 +195,16 @@ sleep 2
 adb shell cmd uimode night yes
 sleep 4
 check 22-dark-chats
+# the same in Russian (the language of one app can be set since Android 13)
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then
+  adb shell cmd uimode night no
+  adb shell cmd locale set-app-locales "$package" --user 0 --locales ru-RU
+  sleep 4
+  check 23-russian-chats
+  adb shell pm clear "$package" > /dev/null
+  adb shell cmd locale set-app-locales "$package" --user 0 --locales ru-RU
+  launch
+  sleep 10
+  check 24-russian-first-start
+fi
 exit "$failed"

@@ -36,6 +36,18 @@ public class ActionBarAnimatedSubtitleOverlayContainer extends FrameLayout imple
         this.ellipsizeSpanAnimator = ellipsizeSpanAnimator;
     }
 
+    private int textColor;
+
+    /** @param color 0 for the color of the theme */
+    public void setTextColor(int color) {
+        textColor = color;
+        updateColors();
+    }
+
+    private int getTextColor() {
+        return textColor != 0 ? textColor : Theme.getColor(Theme.key_telegram_color_dialogsLogo, resourcesProvider);
+    }
+
     public void setText(CharSequence text, boolean animated) {
         if (TextUtils.isEmpty(text)) {
             titleOverlayAnimator.clear(animated);
@@ -52,8 +64,8 @@ public class ActionBarAnimatedSubtitleOverlayContainer extends FrameLayout imple
         }
 
         final SimpleTextViewReplaceable overlayTextView = new SimpleTextViewReplaceable(getContext());
-        overlayTextView.setTextColor(Theme.getColor(Theme.key_telegram_color_dialogsLogo, resourcesProvider));
-        overlayTextView.setLinkTextColor(Theme.getColor(Theme.key_telegram_color_dialogsLogo, resourcesProvider));
+        overlayTextView.setTextColor(getTextColor());
+        overlayTextView.setLinkTextColor(getTextColor());
         overlayTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         overlayTextView.setAlpha(0);
         overlayTextView.setText(text);
@@ -78,8 +90,8 @@ public class ActionBarAnimatedSubtitleOverlayContainer extends FrameLayout imple
 
     public void updateColors() {
         for (ListAnimator.Entry<SimpleTextViewReplaceable> entry : titleOverlayAnimator) {
-            entry.item.setTextColor(Theme.getColor(Theme.key_telegram_color_dialogsLogo, resourcesProvider));
-            entry.item.setLinkTextColor(Theme.getColor(Theme.key_telegram_color_dialogsLogo, resourcesProvider));
+            entry.item.setTextColor(getTextColor());
+            entry.item.setLinkTextColor(getTextColor());
         }
     }
 

@@ -2437,10 +2437,21 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 }
             };
             additionalSubTitleOverlayContainer.setClipChildren(false);
+            additionalSubTitleOverlayContainer.setTextColor(overlaySubtitleColor);
             addView(additionalSubTitleOverlayContainer);
         }
         return additionalSubTitleOverlayContainer;
     }
+    private int overlaySubtitleColor;
+
+    /** The color of "Connecting..." below the title, 0 for the color of the theme. */
+    public void setOverlaySubtitleColor(int color) {
+        overlaySubtitleColor = color;
+        if (additionalSubTitleOverlayContainer != null) {
+            additionalSubTitleOverlayContainer.setTextColor(color);
+        }
+    }
+
     public FrameLayout getAdditionalSubTitleOverlayContainer() {
         return additionalSubTitleOverlayContainer;
     }
