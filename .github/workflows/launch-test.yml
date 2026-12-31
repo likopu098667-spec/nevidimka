@@ -1,0 +1,72 @@
+name: Launch test
+
+# Starts the APK of a finished Build run on Android emulators. Uses a throw-away signing key and
+# made-up API keys, no secrets.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Id of the Build run'
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  launch:
+    name: Android API ${{ matrix.api }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [31, 34, 36]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          sparse-checkout: Tools/nevidimka
+          persist-credentials: false
+      - name: Download APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n apk-arm64-v8a -D unsigned
+      - name: Sign with a throw-away key
+        run: |
+          mkdir secrets
+          printf 'launch-test' > secrets/signing-password.txt
+          printf 'TELEGRAM_APP_ID=12345\nTELEGRAM_APP_HASH=0123456789abcdef0123456789abcdef\n' > secrets/local.properties
+          keytool -genkeypair -alias nevidimka -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=launch test' \
+            -storetype PKCS12 -keystore secrets/signing-key.p12 -storepass launch-test
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          python3 Tools/nevidimka/sign_apk.py --apk unsigned/*.apk --out signed.apk --secrets secrets --build-tools "$tools"
+      - name: Start emulator
+        env:
+          API: ${{ matrix.api }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          image="system-images;android-$API;google_apis;x86_64"
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install "$image" emulator platform-tools > /dev/null
+          echo no | avdmanager create avd -n test -k "$image" -d pixel_5
+          nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Start the app
+        run: timeout 900 bash Tools/nevidimka/launch_test.sh signed.apk report
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: launch-api${{ matrix.api }}
+          path: |
+            report
+            emulator.log
+          if-no-files-found: warn
