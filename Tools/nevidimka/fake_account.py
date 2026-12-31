@@ -71,6 +71,11 @@ def message(mid, kind, peer, sender, date, text, out, media=b''):
     return data + string('')
 
 
+def group_info(cid, members):
+    participants = vector(*(i32(0xc02d4007) + i64(uid) + i64(members[0]) + i32(NOW) for uid in members))
+    return i32(0x2633421b) + i32(0) + i64(cid) + string('') + i32(0x3cbc93f8) + i64(cid) + participants + i32(1) + i32(0x99622c0c) + i32(0)
+
+
 LINK = 'https://www.instagram.com/reel/TestLink1/'
 
 
@@ -103,6 +108,10 @@ def main(db_path, prefs_path):
         db.execute('REPLACE INTO users VALUES(?, ?, ?, ?)', (uid, f'user {uid}', NOW - 60, data))
     for cid, data in chats.items():
         db.execute('REPLACE INTO chats VALUES(?, ?, ?)', (cid, f'chat {cid}', data))
+        if cid < 4000 and cid % 2:
+            # the members of a group: some of them have written nothing
+            info = group_info(cid, [2000, 2001, 2002, 2003, 2004, SELF])
+            db.execute('REPLACE INTO chat_settings_v2 VALUES(?, ?, 0, 0, 0, 0, 6)', (cid, info))
     db.execute('REPLACE INTO contacts VALUES(?, ?)', (2000, 1))
     mid = 100
     for n, (did, kind, peer, sender) in enumerate(dialogs):

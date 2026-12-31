@@ -3268,6 +3268,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
 
             @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                if (homeButtons != null) {
+                    // their width depends on the menu, which may have got more or fewer icons
+                    homeButtons.forceLayout();
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            }
+
+            @Override
             protected boolean shouldClipChild(View child) {
                 return super.shouldClipChild(child) || child == doneItem || child == homeButtons;
             }

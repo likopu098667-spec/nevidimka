@@ -101,6 +101,8 @@ check 6-login-screen
 if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then
   adb shell cmd uimode night no
   adb shell pm clear "$package" > /dev/null
+  # Android removes the old task a little later and would stop a new process together with it
+  sleep 5
   adb shell cmd locale set-app-locales "$package" --user 0 --locales ru-RU
   launch
   sleep 10
@@ -297,9 +299,10 @@ must 'the way back from my messages' back_to 'More options'
 must 'opening the menu again' ui tap 'More options'
 sleep 2
 opens "Member's messages" 28-members
-must 'the members' ui expect 'Friend 1' 'Friend 2'
-opens 'Friend 2' 29-member-messages
-must 'the messages of a member' ui expect 'Friend 2'
+# Friend 5 has written nothing, so the name is only in the list of the members
+must 'the members' ui expect 'Friend 4' 'Friend 5'
+opens 'Friend 5' 29-member-messages
+must 'the messages of a member' ui expect 'from: Friend 5' 'Show as Chat'
 must 'the way back from the messages of a member' back_to 'More options'
 check 30-chat-again
 
