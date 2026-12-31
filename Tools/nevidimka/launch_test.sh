@@ -299,10 +299,27 @@ must 'the way back from my messages' back_to 'More options'
 must 'opening the menu again' ui tap 'More options'
 sleep 2
 opens "Member's messages" 28-members
-# Friend 5 has written nothing, so the name is only in the list of the members
-must 'the members' ui expect 'Friend 4' 'Friend 5'
+# the first rows are visible, the others above them after scrolling; Friend 5 has written nothing,
+# so this name can be only in the list of the members
+must 'the members' ui expect 'Friend 3' 'Test Account'
+adb shell input swipe $((width / 2)) $((height * 15 / 100)) $((width / 2)) $((height * 45 / 100)) 500
+sleep 2
+check 28-members-scrolled
+must 'all members' ui expect 'Friend 4' 'Friend 5'
 opens 'Friend 5' 29-member-messages
 must 'the messages of a member' ui expect 'from: Friend 5' 'Show as Chat'
+must 'the way back from the messages of a member' back_to 'More options'
+
+# the same by typing the name
+must 'opening the menu once more' ui tap 'More options'
+sleep 2
+must 'opening the members once more' ui tap "Member's messages"
+sleep 3
+adb shell input text 'Friend%s4'
+sleep 4
+check 29-typed-name
+opens 'Friend 4' 29-typed-member
+must 'the messages of the typed member' ui expect 'from: Friend 4' 'Show as Chat'
 must 'the way back from the messages of a member' back_to 'More options'
 check 30-chat-again
 
