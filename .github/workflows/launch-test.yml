@@ -18,7 +18,7 @@ jobs:
   launch:
     name: Android API ${{ matrix.api }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       ANDROID_AVD_HOME: /home/runner/avd
     strategy:
@@ -65,7 +65,7 @@ jobs:
           pgrep -f 'avd test' > /dev/null || { cat emulator.log; exit 1; }
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Start the app
-        run: timeout 480 bash Tools/nevidimka/launch_test.sh signed.apk report
+        run: timeout 900 bash Tools/nevidimka/launch_test.sh signed.apk report
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v7

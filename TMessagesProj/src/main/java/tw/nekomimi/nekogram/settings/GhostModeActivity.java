@@ -47,9 +47,7 @@ public class GhostModeActivity extends BaseNekoSettingsActivity {
 
     private int sendWithoutSoundRow;
     private int sendWithoutSoundNoticeRow;
-    private int showGhostInDrawerRow;
-    private int showGhostModeStatusRow;
-    private boolean ghostModeMenuExpanded;
+    private boolean ghostModeMenuExpanded = true;
 
     @Override
     protected void updateRows() {
@@ -76,8 +74,6 @@ public class GhostModeActivity extends BaseNekoSettingsActivity {
         markReadAfterSendNoticeRow = addRow();
         sendWithoutSoundRow = addRow();
         sendWithoutSoundNoticeRow = addRow();
-        showGhostInDrawerRow = addRow();
-        showGhostModeStatusRow = addRow();
     }
 
     @Override
@@ -150,14 +146,6 @@ public class GhostModeActivity extends BaseNekoSettingsActivity {
         } else if (position == sendWithoutSoundRow) {
             NaConfig.INSTANCE.getSilentMessageByDefault().toggleConfigBool();
             ((TextCheckCell) view).setChecked(NaConfig.INSTANCE.getSilentMessageByDefault().Bool());
-        } else if (position == showGhostInDrawerRow) {
-            NekoConfig.showGhostInDrawer.toggleConfigBool();
-            ((TextCheckCell) view).setChecked(NekoConfig.showGhostInDrawer.Bool());
-            NotificationCenter.getInstance(UserConfig.selectedAccount).postNotificationName(NotificationCenter.mainUserInfoChanged);
-        } else if (position == showGhostModeStatusRow) {
-            NekoConfig.showGhostModeStatus.toggleConfigBool();
-            ((TextCheckCell) view).setChecked(NekoConfig.showGhostModeStatus.Bool());
-            NotificationCenter.getInstance(UserConfig.selectedAccount).postNotificationName(NotificationCenter.mainUserInfoChanged);
         }
     }
 
@@ -255,10 +243,6 @@ public class GhostModeActivity extends BaseNekoSettingsActivity {
                         textCheckCell.setTextAndCheck(getString(R.string.MarkReadAfterSend), NekoConfig.markReadAfterSend.Bool(), true);
                     } else if (position == sendWithoutSoundRow) {
                         textCheckCell.setTextAndCheck(getString(R.string.SilentMessageByDefault), NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), true);
-                    } else if (position == showGhostInDrawerRow) {
-                        textCheckCell.setTextAndCheck(getString(R.string.GhostModeInDrawer), NekoConfig.showGhostInDrawer.Bool(), true);
-                    } else if (position == showGhostModeStatusRow) {
-                        textCheckCell.setTextAndCheck(getString(R.string.GhostModeStatusIndicator), NekoConfig.showGhostModeStatus.Bool(), false);
                     }
                     break;
                 case TYPE_HEADER:

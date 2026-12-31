@@ -1567,6 +1567,11 @@ object NaConfig {
             }
             for (i in configs.indices) {
                 val o = configs[i]
+                val fixed = app.nevidimka.FixedSettings.valueOf(o.key, o.defaultValue)
+                if (fixed != null) {
+                    o.value = fixed
+                    continue
+                }
                 try {
                     if (o.type == ConfigItem.configTypeBool) {
                         o.value = getPreferences().getBoolean(

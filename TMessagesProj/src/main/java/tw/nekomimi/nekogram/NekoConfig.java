@@ -224,6 +224,11 @@ public class NekoConfig {
             for (int i = 0; i < configs.size(); i++) {
                 ConfigItem o = configs.get(i);
 
+                final Object fixed = app.nevidimka.FixedSettings.valueOf(o.key, o.defaultValue);
+                if (fixed != null) {
+                    o.value = fixed;
+                    continue;
+                }
                 try {
                     if (o.type == configTypeBool) {
                         o.value = getPreferences().getBoolean(o.key, (boolean) o.defaultValue);

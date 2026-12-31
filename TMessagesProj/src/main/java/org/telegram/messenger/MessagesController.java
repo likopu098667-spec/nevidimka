@@ -761,13 +761,13 @@ public class MessagesController extends BaseController implements NotificationCe
     public boolean starsLocked;
 
     public boolean starsPurchaseAvailable() {
-        return !starsLocked;
+        return !app.nevidimka.FixedSettings.NO_PAID_FEATURES && !starsLocked;
     }
     public boolean premiumFeaturesBlocked() {
-        return premiumLocked && !getUserConfig().isPremium();
+        return (app.nevidimka.FixedSettings.NO_PAID_FEATURES || premiumLocked) && !getUserConfig().isPremium();
     }
     public boolean premiumPurchaseBlocked() {
-        return premiumLocked;
+        return app.nevidimka.FixedSettings.NO_PAID_FEATURES || premiumLocked;
     }
 
     public List<String> directPaymentsCurrency = new ArrayList<>();
@@ -1381,6 +1381,9 @@ public class MessagesController extends BaseController implements NotificationCe
                 TLRPC.Chat chat = messagesController.getChat(-dialogId);
                 if (chat != null) {
                     if (ChatObject.isCommunity(chat)) {
+                        if (isBuiltIn()) {
+                            return (flags & DIALOG_FILTER_FLAG_GROUPS) != 0;
+                        }
                         return (flags & DIALOG_FILTER_FLAG_ALL_CHATS) == DIALOG_FILTER_FLAG_ALL_CHATS;
                     } else if (ChatObject.isChatCollapsedInCommunity(accountInstance.getCurrentAccount(), chat)) {
                         return false;
@@ -1417,6 +1420,11 @@ public class MessagesController extends BaseController implements NotificationCe
 
         public boolean isDefault() {
             return id == 0;
+        }
+
+        /** One of the four tabs of this app: they are kept in the app only and are not user folders. */
+        public boolean isBuiltIn() {
+            return app.nevidimka.ChatTabs.isBuiltIn(id);
         }
 
         public boolean isChatlist() {
@@ -1834,7 +1842,7 @@ public class MessagesController extends BaseController implements NotificationCe
         weatherSearchUsername = mainPreferences.getString("weatherSearchUsername", "izweatherbot");
         storyWeatherPreload = mainPreferences.getBoolean("storyWeatherPreload", true);
         starsGiftsEnabled = mainPreferences.getBoolean("starsGiftsEnabled", true);
-        stargiftsBlocked = mainPreferences.getBoolean("stargiftsBlocked", true); // !BuildVars.DEBUG_VERSION);
+        stargiftsBlocked = app.nevidimka.FixedSettings.NO_PAID_FEATURES || mainPreferences.getBoolean("stargiftsBlocked", true); // !BuildVars.DEBUG_VERSION);
         starsPaidReactionAmountMax = mainPreferences.getLong("starsPaidReactionAmountMax", 10_000L);
         starsSubscriptionAmountMax = mainPreferences.getLong("starsSubscriptionAmountMax", 2500L);
         starsUsdSellRate1000 = mainPreferences.getFloat("starsUsdSellRate1000", 2000);
@@ -2475,6 +2483,13 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void loadRemoteFilters(boolean force, Utilities.Callback<Boolean> whenDone) {
+        if (app.nevidimka.ChatTabs.ENABLED) {
+            // the folders of the account stay on the server untouched, this app shows its own tabs
+            if (whenDone != null) {
+                AndroidUtilities.runOnUIThread(() -> whenDone.run(true));
+            }
+            return;
+        }
         if (whenDone != null) {
             onLoadedRemoteFilters = whenDone;
         }
@@ -4711,7 +4726,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 case "stargifts_blocked": {
                     if (value.value instanceof TLRPC.TL_jsonBool) {
                         TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != stargiftsBlocked) {
+                        if (bool.value != stargiftsBlocked && !app.nevidimka.FixedSettings.NO_PAID_FEATURES) {
                             stargiftsBlocked = bool.value;
                             editor.putBoolean("stargiftsBlocked", stargiftsBlocked);
                             changed = true;
@@ -11059,6 +11074,13 @@ public class MessagesController extends BaseController implements NotificationCe
                 nextPromoInfoCheckTime = res.expires;
                 noDialog = true;
             } else if (response instanceof TLRPC.TL_help_promoData res && !res.proxy) {
+                if (app.nevidimka.FixedSettings.NO_ADS) {
+                    // hints about the account are kept, promoted chats and banners are not
+                    res.peer = null;
+                    res.psa_type = null;
+                    res.psa_message = null;
+                    res.custom_pending_suggestion = null;
+                }
                 long did;
                 if (res.peer == null) {
                     did = 0;
@@ -22406,6 +22428,7 @@ public class MessagesController extends BaseController implements NotificationCe
         dialogs.clear();
         dialogsForward.clear();
         sortingDialogFilter = filter;
+        app.nevidimka.ChatTabs.copyPinned(filter, allDialogs);
         try {
             Collections.sort(allDialogs, dialogDateComparator);
         } catch (Exception e) {
@@ -22619,6 +22642,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 ArrayList<TLRPC.Dialog> dialogsForward = sortingDialogFilter.dialogsForward;
                 dialogs.clear();
                 dialogsForward.clear();
+                app.nevidimka.ChatTabs.copyPinned(sortingDialogFilter, allDialogs);
                 try {
                     Collections.sort(allDialogs, dialogDateComparator);
                 } catch (Exception e) {

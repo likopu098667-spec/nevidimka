@@ -81,4 +81,98 @@ check 5-second-start
 adb shell input tap $((width / 2)) $((height * ${START_BUTTON_PERCENT:-85} / 100))
 sleep 6
 check 6-login-screen
+
+# --- the screens after the login, with a made-up account and made-up chats
+here="$(dirname "$0")"
+data="/data/data/$package"
+ui() { python3 "$here/ui.py" "$@"; }
+
+# must NAME COMMAND...: a failed command fails the test, the other screens are still visited
+must() {
+  local name="$1"
+  shift
+  "$@" || { failed=1; echo "::error::$name failed"; }
+}
+
+adb shell cmd uimode night no
+adb shell am force-stop "$package"
+timeout 60 adb root
+sleep 5
+timeout 60 adb wait-for-device
+for permission in POST_NOTIFICATIONS READ_CONTACTS WRITE_CONTACTS GET_ACCOUNTS READ_PHONE_STATE READ_CALL_LOG; do
+  adb shell pm grant "$package" "android.permission.$permission" > /dev/null 2>&1
+done
+adb shell dumpsys deviceidle whitelist "+$package" > /dev/null
+rm -rf account && mkdir account
+adb shell "ls $data/files" | tr -d '\r' | grep '^cache4\.db' | while read -r name; do
+  adb pull "$data/files/$name" "account/$name" < /dev/null > /dev/null
+done
+adb pull "$data/shared_prefs/userconfing.xml" account/userconfing.xml > /dev/null
+must 'the made-up account' python3 "$here/fake_account.py" account/cache4.db account/userconfing.xml
+owner="$(adb shell stat -c %u "$data" | tr -d '\r')"
+adb shell "rm -f $data/files/cache4.db*"
+adb push account/cache4.db "$data/files/cache4.db" > /dev/null
+adb push account/userconfing.xml "$data/shared_prefs/userconfing.xml" > /dev/null
+adb shell "chown $owner:$owner $data/files/cache4.db $data/shared_prefs/userconfing.xml && chmod 660 $data/files/cache4.db $data/shared_prefs/userconfing.xml && restorecon -R $data"
+
+adb logcat -c
+launch
+sleep 15
+check 10-groups
+for name in 11-private 12-channels 13-bots; do
+  adb shell input swipe $((width * 8 / 10)) $((height / 2)) $((width / 10)) $((height / 2)) 200
+  sleep 3
+  check "$name"
+done
+
+must 'opening the menu' ui tap 'More options'
+sleep 2
+check 14-menu
+ui texts > "$report/texts-menu.txt"
+must 'the menu' ui expect 'My Profile' 'New Group' 'New Channel' 'Contacts' 'Settings'
+must 'the menu' ui absent 'Saved Messages' 'Archived Chats' 'Calls' 'Ghost'
+must 'opening the settings' ui tap 'Settings'
+sleep 4
+check 15-settings
+ui texts > "$report/texts-settings.txt"
+must 'the settings' ui expect 'Ghost Mode' 'Save Deleted Messages' 'Save Edits History'
+must 'opening the ghost mode' ui tap 'Ghost Mode'
+sleep 3
+check 16-ghost-mode
+ui texts > "$report/texts-ghost.txt"
+adb shell input keyevent BACK
+sleep 2
+must 'opening the archive' ui tap 'Archived Chats'
+sleep 3
+check 17-archive
+adb shell input keyevent BACK
+sleep 2
+adb shell input swipe $((width / 2)) $((height * 8 / 10)) $((width / 2)) $((height * 2 / 10)) 300
+sleep 2
+check 18-settings-end
+ui texts > "$report/texts-settings-end.txt"
+must 'the end of the settings' ui absent 'Premium' 'Stars' 'My TON' 'Business' 'Send a Gift' 'Chat Folders'
+adb shell input keyevent BACK
+sleep 3
+
+adb shell input tap $((width / 2)) $((height * 30 / 100))
+sleep 5
+check 19-chat
+adb shell input keyevent BACK
+sleep 3
+adb shell input swipe $((width / 2)) $((height * 30 / 100)) $((width / 2)) $((height * 30 / 100)) 900
+sleep 2
+check 20-selected-chat
+adb shell input keyevent BACK
+sleep 2
+must 'opening the search' ui tap 'Search'
+sleep 3
+check 21-search
+adb shell input keyevent BACK
+sleep 1
+adb shell input keyevent BACK
+sleep 2
+adb shell cmd uimode night yes
+sleep 4
+check 22-dark-chats
 exit "$failed"

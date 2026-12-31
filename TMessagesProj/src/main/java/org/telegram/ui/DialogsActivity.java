@@ -1025,6 +1025,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
             rightSlidingDialogContainer.setCurrentTop(top + actionBarHeight);
             float storiesAlpha = 1f;
+            final boolean oldHeader = !inPreviewMode && hasOldHeader();
+            if (filterTabsView != null) {
+                filterTabsView.setOldLookProgress(getOldHeaderProgress());
+            }
+            if (oldHeader && searchAnimationProgress < 1f) {
+                oldHeaderPaint.setColor(ColorUtils.blendARGB(OLD_HEADER_COLOR, getThemedColor(Theme.key_windowBackgroundWhite), getOldHeaderProgress()));
+                canvas.drawRect(0, Math.max(0, top), getMeasuredWidth(), top + actionBarHeight, oldHeaderPaint);
+            }
             if (whiteActionBar) {
                 if (searchAnimationProgress == 1f) {
                     actionBarSearchPaint.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
@@ -1048,7 +1056,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         fragmentSearchField.setTranslationY(top + actionBarHeight - (actionBar.getHeight() + (filterTabsView != null ? filterTabsView.getMeasuredHeight() : 0)) + getSearchFieldAdditionOffset());
                     }
                 }
-            } else if (!inPreviewMode) {
+            } else if (!inPreviewMode && !oldHeader) {
                 if (progressToActionMode > 0) {
                     actionBarSearchPaint.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     blurBounds.set(0, Math.max(0, top), getMeasuredWidth(), top + actionBarHeight - dp(2 * searchAnimationProgress));
@@ -1104,7 +1112,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             updateContextViewPosition();
             updateStoriesViewAlpha(storiesAlpha);
             super.dispatchDraw(canvas);
-            drawHeaderShadow(canvas, top + actionBarHeight);
+            drawHeaderShadow(canvas, top + actionBarHeight + (filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE ? (int) (dp(36 + 7) * filterTabsView.getAlpha()) : 0));
 
             /*if (fragmentContextView != null && fragmentContextView.isCallStyle()) {
                 canvas.save();
@@ -2524,7 +2532,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
             parentPage.dialogsAdapter.moveDialogs(parentPage.listView, fromIndex, toIndex);
 
-            if (viewPages[0].dialogsType == 7 || viewPages[0].dialogsType == 8) {
+            if ((viewPages[0].dialogsType == 7 || viewPages[0].dialogsType == 8) && !isBuiltInTab()) {
                 MessagesController.DialogFilter filter = getMessagesController().selectedDialogFilter[viewPages[0].dialogsType == 8 ? 1 : 0];
                 if (!movingDialogFilters.contains(filter)) {
                     movingDialogFilters.add(filter);
@@ -3245,12 +3253,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             public void showActionMode(boolean animated, View extraView, View showingView, View[] hidingViews, boolean[] hideView, View translationView, int translation) {
                 super.showActionMode(animated, extraView, showingView, hidingViews, hideView, translationView, translation);
                 animatorActionModeVisible.setValue(true, animated);
+                checkSystemBarColors();
             }
 
             @Override
             public void hideActionMode() {
                 super.hideActionMode();
                 animatorActionModeVisible.setValue(false, true);
+                checkSystemBarColors();
             }
         };
         actionBar.setAllowOverlayTitle(true);
@@ -3602,13 +3612,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 actionBar.setTitle(actionBarTitleNax = getString(R.string.SelectChat));
             }
             actionBar.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
-            actionBar.setOnLongClickListener(v -> {
-                if (NekoConfig.hideAllTab.Bool() && filterTabsView != null && filterTabsView.getDefaultTabId() != filterTabsView.getCurrentTabId()) {
-                    filterTabsView.toggleAllTabs(true);
-                    filterTabsView.selectDefaultTab();
-                }
-                return false;
-            });
         } else {
             if (searchString != null || folderId != 0 || communityId != 0) {
                 actionBar.setBackButtonDrawable(backDrawable = new BackDrawable(false));
@@ -3630,13 +3633,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
                 statusDrawable.center = true;
                 actionBar.setTitle(actionBarTitleNax = TypefaceHelper.getTitleText(currentAccount), statusDrawable);
-                actionBar.setOnLongClickListener(v -> {
-                    if (NekoConfig.hideAllTab.Bool() && filterTabsView != null && filterTabsView.getCurrentTabId() != Integer.MAX_VALUE) {
-                        filterTabsView.toggleAllTabs(true);
-                        filterTabsView.selectDefaultTab();
-                    }
-                    return false;
-                });
                 updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);
             }
             if (folderId == 0) {
@@ -3875,6 +3871,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         }
                     }
                     final boolean finalMuteAll = muteAll;
+                    final boolean builtIn = filter != null && filter.isBuiltIn();
+                    if (builtIn && dialogs.isEmpty()) {
+                        return false;
+                    }
 
                     final MessagesController.DialogFilter finalFilter = filter;
                     for (int i = 0; i < dialogs.size(); i++) {
@@ -3915,11 +3915,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                     return PixelFormat.TRANSPARENT;
                                 }
                             })
-                            .addIf(getMessagesController().getDialogFilters().size() > 1, R.drawable.tabs_reorder, LocaleController.getString(R.string.FilterReorder), () -> {
+                            .addIf(!builtIn && getMessagesController().getDialogFilters().size() > 1, R.drawable.tabs_reorder, LocaleController.getString(R.string.FilterReorder), () -> {
                                 filterTabsView.setIsEditing(true);
                                 showDoneItem(true);
                             })
-                            .add(R.drawable.msg_edit, defaultTab ? LocaleController.getString(R.string.FilterEditAll) : LocaleController.getString(R.string.FilterEdit), () -> {
+                            .addIf(!builtIn, R.drawable.msg_edit, defaultTab ? LocaleController.getString(R.string.FilterEditAll) : LocaleController.getString(R.string.FilterEdit), () -> {
                                 presentFragment(defaultTab ? new FiltersSetupActivity() : new FilterCreateActivity(dialogFilter));
                             })
                             .addIf(dialogFilter != null && !dialogs.isEmpty(), muteAll ? R.drawable.msg_mute : R.drawable.msg_unmute, muteAll ? getString(R.string.FilterMuteAll) : getString(R.string.FilterUnmuteAll), () -> {
@@ -3950,7 +3950,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                     FilterCreateActivity.FilterInvitesBottomSheet.show(DialogsActivity.this, finalFilter, null);
                                 }
                             })
-                            .addIf(!defaultTab, R.drawable.msg_delete, LocaleController.getString(R.string.FilterDeleteItem), true, () -> {
+                            .addIf(!defaultTab && !builtIn, R.drawable.msg_delete, LocaleController.getString(R.string.FilterDeleteItem), true, () -> {
                                 showDeleteAlert(dialogFilter);
                             })
                             .setDimAlpha(0x60)
@@ -4935,7 +4935,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         });
 
         if (!isArchive() && initialDialogsType == DIALOGS_TYPE_DEFAULT) {
-            if (MessagesController.getInstance(currentAccount).getMainSettings().getBoolean("storyhint", true)) {
+            if (!NaConfig.INSTANCE.getDisableStories().Bool() && MessagesController.getInstance(currentAccount).getMainSettings().getBoolean("storyhint", true)) {
                 storyHint = new HintView2(context, HintView2.DIRECTION_RIGHT)
                         .setRounding(8)
                         .setDuration(8_000)
@@ -5320,12 +5320,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         if (filterTabsView != null) {
-            BlurredBackgroundDrawable filterTabsViewBackground = iBlur3FactoryLiquidGlass.create(filterTabsView, BlurredBackgroundProviderImpl.topPanel(resourceProvider));
-            filterTabsViewBackground.setRadius(dp(18));
-            filterTabsViewBackground.setPadding(dp(6.666f));
-            filterTabsView.setPadding(0, dp(7), 0, dp(7));
-            filterTabsView.setBlurredBackground(filterTabsViewBackground);
-            contentView.addView(filterTabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36 + 7 + 7, Gravity.TOP, 4, 0, 4, 0));
+            filterTabsView.setPadding(0, 0, 0, dp(7));
+            filterTabsView.setOldLook(OLD_HEADER_COLOR);
+            filterTabsView.setOldLookProgress(getOldHeaderProgress());
+            contentView.addView(filterTabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36 + 7 + 7, Gravity.TOP, 0, 0, 0, 0));
         }
 
         if (fragmentSearchField != null) {
@@ -5527,7 +5525,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         if (hasMainTabs) {
             actionBar.getTitlesContainer().setTranslationX(NaConfig.INSTANCE.getCenterActionBarTitle().Bool() && NaConfig.INSTANCE.getCenterActionBarTitleType().Int() != 3 ? 0 : dp(4));
-            actionBar.setTitleColor(getThemedColor(Theme.key_telegram_color_dialogsLogo));
+            updateOldHeaderColors();
         }
 
         if (folderId != 0 || communityId != 0) {
@@ -6797,7 +6795,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             topBubblesFadeView.setTranslationY(fadeViewT - searchOffset);
             final float s = lerp(dp(7), dp(50), Math.min(topPanelsVisibility, filtersTabVisibility));
             topBubblesFadeView.setPosition(s, Math.min(dp(40), topPanelsHeight + filtersTabHeight - s));
-            topBubblesFadeView.setAlpha(Math.max(filtersTabVisibility, topPanelsVisibility));
+            topBubblesFadeView.setAlpha(topPanelsVisibility);
         }
     }
 
@@ -7042,7 +7040,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             filterOptions = null;
         }
         final ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
-        if (filters.size() > 1) {
+        if (filters.size() > 1 && initialDialogsType != DIALOGS_TYPE_FORWARD) {
             if (force || filterTabsView.getVisibility() != View.VISIBLE) {
                 boolean animatedUpdateItems = animated;
                 if (filterTabsView.getVisibility() != View.VISIBLE) {
@@ -7064,7 +7062,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         if (filterTabsView.showAllChatsTab) filterTabsView.addTab(a, 0, LocaleController.getString(R.string.FilterAllChats), filters.get(a).emoticon, null, false, true, filters.get(a).locked);
                     } else {
                         final MessagesController.DialogFilter filter = filters.get(a);
-                        filterTabsView.addTab(a, filter.localId, filter.name, filter.emoticon, filter.entities, filter.title_noanimate, false, filters.get(a).locked);
+                        filterTabsView.addTab(a, filter.localId, filter.isBuiltIn() ? app.nevidimka.ChatTabs.nameOf(filter.id) : filter.name, filter.emoticon, filter.entities, filter.title_noanimate, false, filters.get(a).locked);
                     }
                 }
                 if (NekoConfig.hideAllTab.Bool() && stableId <= 0) {
@@ -7669,6 +7667,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private void showSearch(boolean show, boolean startFromDownloads, boolean animated, boolean forceNotOnlyDialogs) {
         animatorSearchVisible.setValue(show, animated);
+        if (hasOldHeader()) {
+            AndroidUtilities.runOnUIThread(this::checkSystemBarColors);
+        }
 
         if (!show) {
             updateSpeedItem(false);
@@ -7936,7 +7937,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private void setSearchAnimationProgress(float progress, boolean full) {
         searchAnimationProgress = progress;
         if (whiteActionBar && actionBar != null) {
-            int color1 = (folderId != 0 || communityId != 0) ? getThemedColor(Theme.key_actionBarDefaultArchivedIcon) : getThemedColor(Theme.key_actionBarDefaultIcon);
+            int color1 = hasOldHeader() ? 0xffffffff : (folderId != 0 || communityId != 0) ? getThemedColor(Theme.key_actionBarDefaultArchivedIcon) : getThemedColor(Theme.key_actionBarDefaultIcon);
             actionBar.setItemsColor(ColorUtils.blendARGB(color1, getThemedColor(Theme.key_actionBarActionModeDefaultIcon), searchAnimationProgress), false);
             actionBar.setItemsColor(ColorUtils.blendARGB(getThemedColor(Theme.key_actionBarActionModeDefaultIcon), getThemedColor(Theme.key_actionBarActionModeDefaultIcon), searchAnimationProgress), true);
 
@@ -8722,7 +8723,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         final ArrayList<Long> dialogIdArray = new ArrayList<>();
         dialogIdArray.add(dialogId);
 
-        boolean hasFolders = communityId == 0 &&
+        boolean hasFolders = !app.nevidimka.ChatTabs.ENABLED && communityId == 0 &&
             getMessagesController().filtersEnabled &&
             getMessagesController().dialogFiltersLoaded &&
             getMessagesController().dialogFilters != null &&
@@ -8878,7 +8879,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         TLRPC.Dialog dialog = getMessagesController().dialogs_dict.get(dialogId);
         boolean containsFilter;
         final MessagesController.DialogFilter filter = (
-                (containsFilter = (viewPages[0].dialogsType == 7 || viewPages[0].dialogsType == 8) && (!actionBar.isActionModeShowed() || actionBar.isActionModeShowed(null))) ?
+                (containsFilter = (viewPages[0].dialogsType == 7 || viewPages[0].dialogsType == 8) && !isBuiltInTab() && (!actionBar.isActionModeShowed() || actionBar.isActionModeShowed(null))) ?
                         getMessagesController().selectedDialogFilter[viewPages[0].dialogsType == 8 ? 1 : 0] : null
         );
         if (!isDialogPinned(dialog)) {
@@ -9072,7 +9073,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         final boolean isVisible = !(onlySelect && initialDialogsType != 10 || folderId != 0 || communityId != 0 || inPreviewMode || (searching && !onlySelect) || floatingButtonHidden);
 
         if (floatingButton3 != null) {
-            floatingButton3.setButtonVisible(isVisible, animated);
+            floatingButton3.setButtonVisible(isVisible && initialDialogsType != DIALOGS_TYPE_DEFAULT, animated);
         }
         if (floatingButtonStories != null) {
             floatingButtonStories.setButtonVisible(isVisible && !NaConfig.INSTANCE.getDisableStories().Bool(), animated);
@@ -9314,6 +9315,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             movingDialogFilters.clear();
         }
         if (movingWas) {
+            if (isBuiltInTab()) {
+                getMessagesController().sortDialogs(null);
+            }
             getMessagesController().reorderPinnedDialogs(folderId, null, 0);
             movingWas = false;
         }
@@ -9349,12 +9353,57 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         return pinnedCount;
     }
 
+    private static final int OLD_HEADER_COLOR = 0xff527da3;
+    private final Paint oldHeaderPaint = new Paint();
+    private final Runnable updateOldHeaderColorsRunnable = this::updateOldHeaderColors;
+
+    /** The main screen has the blue header of the early versions, unless the user chose another theme. */
+    private boolean hasOldHeader() {
+        return hasMainTabs && folderId == 0 && communityId == 0 && initialDialogsType == DIALOGS_TYPE_DEFAULT
+            && !Theme.isCurrentThemeDark() && Theme.getActiveTheme() != null && "Blue".equals(Theme.getActiveTheme().name);
+    }
+
+    /** 0 for the blue header, 1 for the header in the colors of the theme. */
+    private float getOldHeaderProgress() {
+        if (!hasOldHeader()) {
+            return 1f;
+        }
+        return Math.max(Math.max(progressToActionMode, searchAnimationProgress), getRightSlidingProgress());
+    }
+
+    private void updateOldHeaderColors() {
+        if (actionBar == null || !hasMainTabs || folderId != 0 || communityId != 0) {
+            return;
+        }
+        final boolean old = hasOldHeader();
+        actionBar.setTitleColor(old ? 0xffffffff : getThemedColor(Theme.key_telegram_color_dialogsLogo));
+        final int icon = getThemedColor(Theme.key_actionBarDefaultIcon);
+        actionBar.setItemsColor(old ? ColorUtils.blendARGB(0xffffffff, icon, searchAnimationProgress) : icon, false);
+        actionBar.setItemsBackgroundColor(old ? 0xff406d94 : getThemedColor(Theme.key_actionBarDefaultSelector), false);
+        if (statusDrawable != null) {
+            statusDrawable.setColor(old ? 0xffffffff : getThemedColor(Theme.key_profile_verifiedBackground));
+        }
+        if (downloadProgressIcon != null) {
+            downloadProgressIcon.setIconColor(old ? 0xffffffff : 0);
+        }
+        checkSystemBarColors();
+    }
+
+    /** Whether the open tab is one of the four tabs of this app. Chats are pinned there as in "All chats". */
+    private boolean isBuiltInTab() {
+        if (viewPages == null || viewPages[0].dialogsType != 7 && viewPages[0].dialogsType != 8) {
+            return false;
+        }
+        final MessagesController.DialogFilter filter = getMessagesController().selectedDialogFilter[viewPages[0].dialogsType == 8 ? 1 : 0];
+        return filter != null && filter.isBuiltIn();
+    }
+
     private boolean isDialogPinned(TLRPC.Dialog dialog) {
         if (dialog == null) {
             return false;
         }
         MessagesController.DialogFilter filter;
-        boolean containsFilter = (viewPages[0].dialogsType == 7 || viewPages[0].dialogsType == 8) && (!actionBar.isActionModeShowed() || actionBar.isActionModeShowed(null));
+        boolean containsFilter = (viewPages[0].dialogsType == 7 || viewPages[0].dialogsType == 8) && !isBuiltInTab() && (!actionBar.isActionModeShowed() || actionBar.isActionModeShowed(null));
         if (containsFilter) {
             filter = getMessagesController().selectedDialogFilter[viewPages[0].dialogsType == 8 ? 1 : 0];
         } else {
@@ -9375,7 +9424,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         MessagesController.DialogFilter filter;
-        boolean containsFilter = (viewPages[0].dialogsType == 7 || viewPages[0].dialogsType == 8) && (!actionBar.isActionModeShowed() || actionBar.isActionModeShowed(null));
+        boolean containsFilter = (viewPages[0].dialogsType == 7 || viewPages[0].dialogsType == 8) && !isBuiltInTab() && (!actionBar.isActionModeShowed() || actionBar.isActionModeShowed(null));
         if (containsFilter) {
             filter = getMessagesController().selectedDialogFilter[viewPages[0].dialogsType == 8 ? 1 : 0];
         } else {
@@ -9766,7 +9815,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
 
         MessagesController.DialogFilter filter;
-        boolean containsFilter = (viewPages[0].dialogsType == 7 || viewPages[0].dialogsType == 8) && (!actionBar.isActionModeShowed() || actionBar.isActionModeShowed(null));
+        boolean containsFilter = (viewPages[0].dialogsType == 7 || viewPages[0].dialogsType == 8) && !isBuiltInTab() && (!actionBar.isActionModeShowed() || actionBar.isActionModeShowed(null));
         if (containsFilter) {
             filter = getMessagesController().selectedDialogFilter[viewPages[0].dialogsType == 8 ? 1 : 0];
         } else {
@@ -10159,14 +10208,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 } catch (Exception ignore) {
                 }
             }
-            if (cantRemoveFromFolder) {
+            if (cantRemoveFromFolder || app.nevidimka.ChatTabs.ENABLED) {
                 removeFromFolderItem.setVisibility(View.GONE);
             } else {
                 removeFromFolderItem.setVisibility(View.VISIBLE);
             }
         }
         if (addToFolderItem != null) {
-            if (folderId == 1 || filterTabsView != null && getFilterTabsVisibilityFactor(false) > 0.5f && filterTabsView.currentTabIsDefault() && !FiltersListBottomSheet.getCanAddDialogFilters(this, selectedDialogs).isEmpty()) {
+            if (!app.nevidimka.ChatTabs.ENABLED && folderId == 1 || !app.nevidimka.ChatTabs.ENABLED && filterTabsView != null && getFilterTabsVisibilityFactor(false) > 0.5f && filterTabsView.currentTabIsDefault() && !FiltersListBottomSheet.getCanAddDialogFilters(this, selectedDialogs).isEmpty()) {
                 addToFolderItem.setVisibility(View.VISIBLE);
             } else {
                 addToFolderItem.setVisibility(View.GONE);
@@ -11153,7 +11202,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void showFiltersHint() {
-        if (askingForPermissions || !getMessagesController().dialogFiltersLoaded || !getMessagesController().showFiltersTooltip || filterTabsView == null || !getMessagesController().getDialogFilters().isEmpty() || isPaused || !getUserConfig().filtersLoaded || inPreviewMode) {
+        if (app.nevidimka.ChatTabs.ENABLED || askingForPermissions || !getMessagesController().dialogFiltersLoaded || !getMessagesController().showFiltersTooltip || filterTabsView == null || !getMessagesController().getDialogFilters().isEmpty() || isPaused || !getUserConfig().filtersLoaded || inPreviewMode) {
             return;
         }
         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
@@ -12358,6 +12407,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 floatingButtonStories.updateColors();
             }
 
+            AndroidUtilities.cancelRunOnUIThread(updateOldHeaderColorsRunnable);
+            AndroidUtilities.runOnUIThread(updateOldHeaderColorsRunnable);
             iBlur3SourceColor.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
             if (topPanelLayout != null) {
                 topPanelLayout.updateColors();
@@ -12968,6 +13019,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     public boolean isLightStatusBar() {
         if (!searching && rightSlidingDialogContainer != null && rightSlidingDialogContainer.getFragment() != null) {
             return rightSlidingDialogContainer.getFragment().isLightStatusBar();
+        }
+        if (hasOldHeader() && !searching && (actionBar == null || !actionBar.isActionModeShowed())) {
+            return false;
         }
         int color = getThemedColor(Theme.key_windowBackgroundWhite);
         return ColorUtils.calculateLuminance(color) > 0.7f;
@@ -13953,169 +14007,30 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return;
         }
 
-        final boolean isCurrentThemeDark;
-        final boolean hideBottomNavigationBar = NaConfig.INSTANCE.getHideBottomNavigationBar().Bool();
-            if (resourceProvider != null) {
-                isCurrentThemeDark = resourceProvider.isDark();
+        io.add(R.drawable.left_status_profile, getString(R.string.MyProfile), () -> {
+            Bundle args = new Bundle();
+            args.putLong("user_id", getUserConfig().getClientUserId());
+            args.putBoolean("my_profile", true);
+            presentFragment(new ProfileActivity(args));
+        });
+        io.add(R.drawable.outline_groups_24, getString(R.string.NewGroup), () -> presentFragment(new GroupCreateActivity(new Bundle())));
+        io.add(R.drawable.outline_channel_24, getString(R.string.NewChannel), () -> {
+            SharedPreferences channelPrefs = MessagesController.getGlobalMainSettings();
+            if (channelPrefs.getBoolean("channel_intro", false)) {
+                Bundle args = new Bundle();
+                args.putInt("step", 0);
+                presentFragment(new ChannelCreateActivity(args));
             } else {
-                isCurrentThemeDark = Theme.isCurrentThemeDark();
+                presentFragment(new ActionIntroActivity(ActionIntroActivity.ACTION_TYPE_CHANNEL_CREATE));
+                channelPrefs.edit().putBoolean("channel_intro", true).apply();
             }
-            io.add(isCurrentThemeDark ? R.drawable.menu_day_mode_24 : R.drawable.menu_night_mode_24,
-                    getString(isCurrentThemeDark ? R.string.SwitchThemeToDay : R.string.SwitchThemeToNight),
-                    () -> presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)),
-                    () -> {
-                        if (switchingTheme) {
-                            return;
-                        }
-                        switchingTheme = true;
-                        SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("themeconfig", Activity.MODE_PRIVATE);
-                        String dayThemeName = preferences.getString("lastDayTheme", "Blue");
-                        if (Theme.getTheme(dayThemeName) == null || Theme.getTheme(dayThemeName).isDark()) {
-                            dayThemeName = "Blue";
-                        }
-                        String nightThemeName = preferences.getString("lastDarkTheme", "Dark Blue");
-                        if (Theme.getTheme(nightThemeName) == null || !Theme.getTheme(nightThemeName).isDark()) {
-                            nightThemeName = "Dark Blue";
-                        }
-                        Theme.ThemeInfo themeInfo = Theme.getActiveTheme();
-                        if (dayThemeName.equals(nightThemeName)) {
-                            if (themeInfo.isDark() || dayThemeName.equals("Dark Blue") || dayThemeName.equals("Night")) {
-                                dayThemeName = "Blue";
-                            } else {
-                                nightThemeName = "Dark Blue";
-                            }
-                        }
-
-                        boolean toDark;
-                        if (toDark = dayThemeName.equals(themeInfo.getKey())) {
-                            themeInfo = Theme.getTheme(nightThemeName);
-                        } else {
-                            themeInfo = Theme.getTheme(dayThemeName);
-                        }
-                        switchTheme(themeInfo, toDark);
-                        Theme.turnOffAutoNight(BulletinFactory.of(this), () -> {
-                            presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_NIGHT));
-                        });
-                    });
-            io.addGap();
-            if (hideBottomNavigationBar) {
-                io.add(R.drawable.left_status_profile, getString(R.string.MyProfile), () -> {
-                    Bundle args = new Bundle();
-                    args.putLong("user_id", getUserConfig().getClientUserId());
-                    args.putBoolean("my_profile", true);
-                    presentFragment(new ProfileActivity(args));
-                });
-            }
-            io.add(R.drawable.outline_groups_24, getString(R.string.NewGroup), () -> {
-                Bundle args = new Bundle();
-                presentFragment(new GroupCreateActivity(args));
-            });
-            io.add(R.drawable.outline_channel_24, getString(R.string.NewChannel), () -> {
-                SharedPreferences channelPrefs = MessagesController.getGlobalMainSettings();
-                if (!BuildVars.DEBUG_VERSION && channelPrefs.getBoolean("channel_intro", false)) {
-                    Bundle args = new Bundle();
-                    args.putInt("step", 0);
-                    presentFragment(new ChannelCreateActivity(args));
-                } else {
-                    presentFragment(new ActionIntroActivity(ActionIntroActivity.ACTION_TYPE_CHANNEL_CREATE));
-                    channelPrefs.edit().putBoolean("channel_intro", true).apply();
-                }
-            });
-            if (hideBottomNavigationBar || MainTabsHelper.isContactsTabHidden()) {
-                io.add(R.drawable.msg_contacts, getString(R.string.Contacts), () -> {
-                    Bundle args = new Bundle();
-                    args.putBoolean("needPhonebook", true);
-                    presentFragment(new ContactsActivity(args));
-                });
-            }
-            io.addGapIf(hideBottomNavigationBar);
-            if (hideBottomNavigationBar) {
-                io.add(R.drawable.menu_recent, getString(R.string.RecentChats), () -> {
-                    io.dismiss();
-                    BackButtonMenuRecent.show(currentAccount, this, optionsItem);
-                });
-            }
-            if (hideBottomNavigationBar && NaConfig.INSTANCE.getHideArchive().Bool()) {
-                io.add(R.drawable.msg_archive, getString(R.string.ArchivedChats), () -> {
-                    Bundle args = new Bundle();
-                    args.putInt("folderId", 1);
-                    presentFragment(new DialogsActivity(args));
-                });
-            }
-            io.add(R.drawable.outline_saved_24, getString(R.string.SavedMessages), () -> {
-                Bundle args = new Bundle();
-                args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
-                presentFragment(new ChatActivity(args));
-            });
-            if (hideBottomNavigationBar && NaConfig.INSTANCE.getShowAddToBookmark().Bool()) {
-                io.add(R.drawable.msg_fave, getString(R.string.BookmarksManager), () -> presentFragment(new BookmarkManagerActivity()));
-            }
-            if (NekoConfig.showGhostInDrawer.Bool()) {
-                final String ghostModeText = NekoConfig.isGhostModeActive()
-                        ? getString(R.string.DisableGhostMode)
-                        : getString(R.string.EnableGhostMode);
-                io.add(R.drawable.ayu_ghost, ghostModeText, () -> presentFragment(new GhostModeActivity()), () -> {
-                    final String toggleMsg = NekoConfig.isGhostModeActive()
-                            ? getString(R.string.GhostModeDisabled)
-                            : getString(R.string.GhostModeEnabled);
-                    NekoConfig.toggleGhostMode();
-                    BulletinFactory.of(this).createSuccessBulletin(toggleMsg).show();
-                    NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.mainUserInfoChanged);
-                });
-            }
-            io.addGapIf(hideBottomNavigationBar);
-            if (ApplicationLoader.applicationLoaderInstance != null) {
-                ApplicationLoader.applicationLoaderInstance.addItemOptions(io);
-            }
-            TLRPC.TL_attachMenuBots menuBots = MediaDataController.getInstance(UserConfig.selectedAccount).getAttachMenuBots();
-            if (launchActivity != null && menuBots != null && menuBots.bots != null && !menuBots.bots.isEmpty()) {
-                for (TLRPC.TL_attachMenuBot attachMenuBot : menuBots.bots) {
-                    if (attachMenuBot.show_in_side_menu) {
-                        io.addBot(attachMenuBot, () -> {
-                            if (attachMenuBot.inactive || attachMenuBot.side_menu_disclaimer_needed) {
-                                WebAppDisclaimerAlert.show(getContext(), (allowSendMessage) -> {
-                                    TLRPC.TL_messages_toggleBotInAttachMenu botRequest = new TLRPC.TL_messages_toggleBotInAttachMenu();
-                                    botRequest.bot = MessagesController.getInstance(currentAccount).getInputUser(attachMenuBot.bot_id);
-                                    botRequest.enabled = true;
-                                    botRequest.write_allowed = true;
-                                    ConnectionsManager.getInstance(currentAccount).sendRequest(botRequest, (response2, error2) -> AndroidUtilities.runOnUIThread(() -> {
-                                        attachMenuBot.inactive = attachMenuBot.side_menu_disclaimer_needed = false;
-                                        LaunchActivity.showAttachMenuBot(launchActivity, currentAccount, attachMenuBot, null, true);
-                                        MediaDataController.getInstance(currentAccount).updateAttachMenuBotsInCache();
-                                    }), ConnectionsManager.RequestFlagInvokeAfter | ConnectionsManager.RequestFlagFailOnServerErrors);
-                                }, null, null);
-                            } else {
-                                LaunchActivity.showAttachMenuBot(launchActivity, currentAccount, attachMenuBot, null, true);
-                            }
-                        }, () -> BotWebViewSheet.deleteBot(currentAccount, attachMenuBot.bot_id, null));
-                    }
-                }
-            }
-            if (getUserConfig().showCallsTab || hideBottomNavigationBar) {
-            io.add(R.drawable.msg_settings_old, getString(R.string.Settings), () -> {
-                presentFragment(new SettingsActivity());
-            });
-        }
-
-        if (proxyMenuSubItem != null) {
-            proxyMenuSubItem.subtextView.setTextColor(getThemedColor(Theme.key_groupcreate_sectionText));
-            proxyMenuSubItem.setOnClickListener(v -> {
-                io.dismiss();
-                presentFragment(new ProxyListActivity());
-            });
-
-            final SharedPreferences preferences = ApplicationLoader.applicationContext
-                    .getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
-
-            final String proxyAddress = preferences.getString("proxy_ip", "");
-            final boolean proxyEnabled = preferences.getBoolean("proxy_enabled", false);
-            final boolean proxyVisible = !SharedConfig.proxyList.isEmpty();
-
-            if (proxyVisible) {
-                io.addGap();
-                io.add(proxyMenuSubItem);
-            }
-        }
+        });
+        io.add(R.drawable.msg_contacts, getString(R.string.Contacts), () -> {
+            Bundle args = new Bundle();
+            args.putBoolean("needPhonebook", true);
+            presentFragment(new ContactsActivity(args));
+        });
+        io.add(R.drawable.msg_settings_old, getString(R.string.Settings), () -> presentFragment(new SettingsActivity()));
 
         io.show();
         io.setTranslationY(-dp(64));

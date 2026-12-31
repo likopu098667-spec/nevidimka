@@ -210,6 +210,10 @@ public class LiteMode {
         }
 
         final SharedPreferences preferences = MessagesController.getGlobalMainSettings();
+        if (!preferences.getBoolean("nevidimka_fast_v1", false)) {
+            // this app starts without blur, particles and looped animations, the user can turn them on in the settings
+            preferences.edit().putInt("lite_mode6", FLAG_AUTOPLAY_GIFS).putBoolean("nevidimka_fast_v1", true).apply();
+        }
         if (!preferences.contains("lite_mode6")) {
             if (preferences.contains("lite_mode5")) {
                 defaultValue = preferences.getInt("lite_mode5", defaultValue);

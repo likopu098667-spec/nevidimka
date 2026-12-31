@@ -382,6 +382,18 @@ public class FilterTabsView extends FrameLayout {
                     textPaint.setColor(ColorUtils.blendARGB(color1, color2, animationValue));
                 }
             }
+            if (oldLook && oldLookProgress < 1f) {
+                final boolean moving = animatingIndicator || manualScrollingToId != -1;
+                final float selected;
+                if (currentTab.id == id1) {
+                    selected = moving ? animatingIndicatorProgress : 1f;
+                } else if (currentTab.id == id2 && moving) {
+                    selected = 1f - animatingIndicatorProgress;
+                } else {
+                    selected = 0f;
+                }
+                textPaint.setColor(ColorUtils.blendARGB(ColorUtils.blendARGB(0xffd5e8f7, 0xffffffff, selected), textPaint.getColor(), oldLookProgress));
+            }
             emojiColorFilter = new PorterDuffColorFilter(textPaint.getColor(), PorterDuff.Mode.SRC_IN);
 
             float counterWidth;
@@ -535,6 +547,10 @@ public class FilterTabsView extends FrameLayout {
                     }
                 } else {
                     counterPaint.setColor(textPaint.getColor());
+                }
+                if (oldLook && oldLookProgress < 1f) {
+                    counterPaint.setColor(textPaint.getColor());
+                    textCounterPaint.setColor(getOldLookBackground());
                 }
 
                 float x;
@@ -1269,6 +1285,31 @@ public class FilterTabsView extends FrameLayout {
         animatingIndicator = false;
     }
 
+    private static final int OLD_LOOK_HEIGHT = 43;
+    private boolean oldLook;
+    private int oldLookHeaderColor;
+    private float oldLookProgress = 1f;
+    private final Paint oldLookPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /** Tabs on a plain header with a line below the open one. */
+    public void setOldLook(int headerColor) {
+        oldLook = true;
+        oldLookHeaderColor = headerColor;
+    }
+
+    /** @param progress 0 for white titles on the header color, 1 for the colors of the theme. */
+    public void setOldLookProgress(float progress) {
+        if (oldLookProgress != progress) {
+            oldLookProgress = progress;
+            listView.invalidateViews();
+            invalidate();
+        }
+    }
+
+    private int getOldLookBackground() {
+        return ColorUtils.blendARGB(oldLookHeaderColor, Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider), oldLookProgress);
+    }
+
     BlurredBackgroundDrawable blurredBackgroundDrawable;
 
     public void setBlurredBackground(BlurredBackgroundDrawable drawable) {
@@ -1635,6 +1676,16 @@ public class FilterTabsView extends FrameLayout {
             canvas.translate(listView.getTranslationX(), 0);
             canvas.scale(listView.getScaleX(), 1f, listView.getPivotX() + listView.getX(), listView.getPivotY());
 
+            if (oldLook) {
+                final int bottom = dp(OLD_LOOK_HEIGHT);
+                oldLookPaint.setColor(ColorUtils.blendARGB(0xffffffff, Theme.getColor(tabLineColorKey, resourcesProvider), oldLookProgress));
+                oldLookPaint.setAlpha((int) (255 * listView.getAlpha()));
+                canvas.clipRect(0, bottom - dp(3), getMeasuredWidth(), bottom);
+                canvas.drawRoundRect(indicatorX - dp(4), bottom - dp(3), indicatorX + indicatorWidth + dp(4), bottom + dp(3), dp(3), dp(3), oldLookPaint);
+                canvas.restore();
+                return;
+            }
+
             final float add = additionalTabWidth / 2f;
 
             final int y = height / 2 - dp(14);
@@ -1658,6 +1709,12 @@ public class FilterTabsView extends FrameLayout {
 
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
+        if (oldLook) {
+            oldLookPaint.setColor(getOldLookBackground());
+            canvas.drawRect(0, 0, getMeasuredWidth(), dp(OLD_LOOK_HEIGHT), oldLookPaint);
+            super.dispatchDraw(canvas);
+            return;
+        }
         canvas.save();
         canvas.clipPath(clipPath);
         super.dispatchDraw(canvas);

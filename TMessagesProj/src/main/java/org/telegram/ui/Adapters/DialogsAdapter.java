@@ -1218,7 +1218,8 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             int idx2 = filter.pinnedDialogs.get(toDialog.id);
             filter.pinnedDialogs.put(fromDialog.id, idx2);
             filter.pinnedDialogs.put(toDialog.id, idx1);
-        } else {
+        }
+        if (dialogsType != 7 && dialogsType != 8 || MessagesController.getInstance(currentAccount).selectedDialogFilter[dialogsType == 8 ? 1 : 0].isBuiltIn()) {
             int oldNum = fromDialog.pinnedNum;
             fromDialog.pinnedNum = toDialog.pinnedNum;
             toDialog.pinnedNum = oldNum;

@@ -2600,7 +2600,7 @@ public class MessagesStorage extends BaseController {
 
                 usersToLoad.add(getUserConfig().getClientUserId());
 
-                filtersCursor = database.queryFinalized("SELECT id, ord, unread_count, flags, title, emoticon, color, entities, noanimate FROM dialog_filter_neko WHERE 1");
+                filtersCursor = database.queryFinalized("SELECT id, ord, unread_count, flags, title, emoticon, color, entities, noanimate FROM dialog_filter_neko WHERE id = 0");
 
                 boolean updateCounters = false;
                 boolean hasDefaultFilter = false;
@@ -2706,6 +2706,9 @@ public class MessagesStorage extends BaseController {
                     state = null;
                     entitiesBuffer.reuse();
                 }
+
+                app.nevidimka.ChatTabs.addTo(dialogFilters, dialogFiltersMap);
+                updateCounters = true;
 
                 Collections.sort(dialogFilters, (o1, o2) -> {
                     if (o1.order > o2.order) {

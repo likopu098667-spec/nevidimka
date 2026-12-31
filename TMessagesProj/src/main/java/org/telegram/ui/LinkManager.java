@@ -319,16 +319,7 @@ public class LinkManager {
             return true;
         }
         if ("folders".equalsIgnoreCase(first)) { // open_settings = 4;
-
-            final FiltersSetupActivity f = new FiltersSetupActivity();
-            presentFragment(new FiltersSetupActivity());
-
-            if ("create".equalsIgnoreCase(second)) {
-                AndroidUtilities.runOnUIThread(() -> f.createFolder(getParentLayout()), 300);
-            }
-            if ("show-tags".equalsIgnoreCase(second))
-                scrollTo("showTagsRow");
-
+            presentFragment(new SettingsActivity());
             return true;
         }
         if ("change_number".equalsIgnoreCase(first)) { // open_settings = 5;

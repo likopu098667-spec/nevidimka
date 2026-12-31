@@ -340,4 +340,11 @@
     <string name="ImportAyuDB">Импорт базы данных</string>
     <string name="ImportAyuDBAlert">Текущая база данных сообщений будет заменена. После импорта приложение перезапустится.</string>
     <string name="DisableSwipeToNext">Отключить переход к следующему</string>
+    <string name="NevidimkaTabGroups">Группы</string>
+    <string name="NevidimkaTabPrivate">Частные</string>
+    <string name="NevidimkaTabChannels">Каналы</string>
+    <string name="NevidimkaTabBots">Боты</string>
+    <string name="NevidimkaGhostInfo">Не в сети, чтение, набор текста</string>
+    <string name="NevidimkaOn">Вкл.</string>
+    <string name="NevidimkaOff">Выкл.</string>
 </resources>
